@@ -33,6 +33,14 @@ estimated cost (hourly rate, plus the ceiling if the session runs its full
 length) computed from Modal's list prices in GPU_HOURLY / CPU_CORE_HOURLY /
 MEM_GIB_HOURLY — edit those if your account's rates differ.
 
+GPU names in presets are backend-neutral (gpus.py): "L40S", "H100:2", "H100!".
+gpus.GPU_TABLE maps each to Modal's type string and RunPod's catalog GPU id,
+and the GPU picker shows RunPod's secure price beside Modal's. A preset's
+"disk_gb" is the scratch (container) disk a RunPod job asks for; Modal
+sandboxes size their disk themselves and ignore it. This launcher's
+interactive sessions run on Modal; RunPod runs batch jobs only
+(claude_code_runpod.py).
+
   python launch.py            # menu ([new preset] / [edit a preset] / [remove a preset])
   python launch.py --list     # print presets, exit
   python launch.py --volumes  # print storage volumes and which presets use them
@@ -47,6 +55,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gpus  # noqa: E402  — the backend-neutral GPU table
 
 CONFIG_DIR = Path.home() / ".config" / "claude-code-modal"
 PRESETS_FILE = CONFIG_DIR / "presets.json"
@@ -63,19 +74,6 @@ IMAGE_CHOICES = [
     ("slim (debian_slim — fast, CPU-only)", "slim"),
 ]
 DEFAULT_EXTRA_SECRETS = ["huggingface-secret", "github-secret", "wandb-secret"]
-
-GPU_CHOICES = [
-    ("none (CPU only)", None),
-    ("T4",           "T4"),
-    ("L4",           "L4"),
-    ("A10G",         "A10G"),
-    ("L40S",         "L40S"),
-    ("A100-40GB",    "A100-40GB"),
-    ("A100-80GB",    "A100-80GB"),
-    ("H100",         "H100"),
-    ("H200",         "H200"),
-]
-
 
 # Modal's published on-demand rates (USD/hour), as of 2026-08. These drive the
 # launcher's cost estimates only — Modal bills per second for what actually
@@ -94,6 +92,13 @@ GPU_HOURLY = {
 CPU_CORE_HOURLY = 0.047     # $0.0000131 per core-second
 MEM_GIB_HOURLY = 0.008      # $0.00000222 per GiB-second
 
+# The GPU picker: the backend-neutral names (gpus.GPU_TABLE) that Modal offers
+# and that have a Modal price above, in the table's order.
+GPU_CHOICES = [("none (CPU only)", None)] + [
+    (name, name) for name, row in gpus.GPU_TABLE.items()
+    if row.get("modal") and name in GPU_HOURLY
+]
+
 
 def gpu_hourly(gpu: str | None) -> float | None:
     """Hourly GPU cost for a preset's ``gpu`` string ("H100", "A100-80GB:2"),
@@ -110,6 +115,17 @@ def gpu_hourly(gpu: str | None) -> float | None:
     except ValueError:
         n = 1
     return rate * n
+
+
+def runpod_gpu_hourly(gpu: str | None) -> float | None:
+    """RunPod's secure hourly price for a neutral GPU spec (CPU and RAM are
+    included in it), or None if RunPod has no equivalent or no listed price."""
+    if not gpu:
+        return None
+    try:
+        return gpus.runpod_hourly_usd(gpu)
+    except gpus.GpuError:
+        return None
 
 
 def hourly_cost(p: dict) -> float | None:
@@ -334,6 +350,9 @@ def choose_gpu(default: str | None = None) -> str | None:
     for i, (label, value) in enumerate(GPU_CHOICES, 1):
         rate = GPU_HOURLY.get(value)
         price = f"  ~${rate:,.2f}/h" if rate else ""
+        rp_rate = runpod_gpu_hourly(value)
+        if rate and rp_rate:
+            price += f" (RunPod ~${rp_rate:,.2f}/h, CPU+RAM included)"
         print(f"    {i}) {label}{price}")
     default_idx = _default_index(GPU_CHOICES, kind or None)
     while True:
@@ -566,6 +585,8 @@ def summarize(p: dict) -> str:
         extras.append("+launcher")
     if p.get("extra_repos"):
         extras.append(f"+{len(p['extra_repos'])} repo(s)")
+    if p.get("disk_gb"):
+        extras.append(f"disk {p['disk_gb']}G")
     extra_s = " " + " ".join(extras) if extras else ""
     return (f"{p['name']:<22} [{img_short}] {gpu:<12} {p['cpu']}c {p['memory']}Mi · "
             f"{p['hours']}h {svc_s}{store}{repo}{extra_s}  ({cost_note(p)}) "

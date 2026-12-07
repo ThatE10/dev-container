@@ -359,6 +359,71 @@ python claude_code_modal.py --volume-name my-box --gpu A100-80GB   # resume with
 python claude_code_modal.py --no-persist --image slim             # ephemeral
 ```
 
+## Batch jobs on RunPod
+
+`claude_code_runpod.py` is a second backend for the same run-then-die job: it
+creates a RunPod pod, clones the repo at a pinned ref, runs the post-clone
+step and the command (the startup script is the same `startup_script.py` the
+Modal backend uses), reports the exit status and deletes the pod. It is batch
+only — interactive sessions stay on Modal. Only the standard library is used.
+
+```bash
+export RUNPOD_API_KEY=...            # read from the environment, never a flag
+python claude_code_runpod.py \
+  --repo owner/repo --ref 1a2b3c4 --gpu L40S --hours 4 --disk-gb 100 \
+  --image ghcr.io/owner/runtime:latest \
+  --run 'python train.py --config configs/big.yaml'
+python claude_code_runpod.py ... --dry-run      # the plan and the price, nothing created
+python claude_code_runpod.py --ls               # job pods and their deadlines
+python claude_code_runpod.py --follow <pod-id>  # re-attach after --detach or Ctrl-C
+```
+
+**Every pod has a deadline**, from `--hours` (or `--max-seconds`); there is no
+way to launch without one. It is enforced three ways:
+
+1. *In the pod.* The command runs under `timeout`, killed shortly before the
+   deadline. Whatever happens — success, failure, timeout — the pod then records
+   the exit status on its own disk and deletes itself through the API with the
+   pod-scoped `RUNPOD_API_KEY` RunPod injects into every pod (it can read and
+   delete only its own pod). The job itself never sees that key. RunPod
+   restarts a container whose main process exits, so the in-pod supervisor
+   never exits and never runs the job twice: a restarted container finds the
+   record and goes straight back to deleting the pod.
+2. *By the launcher, while attached.* It deletes the pod when the job reports,
+   when the pod dies, on any launcher error, and if the pod outlives its
+   deadline. Ctrl-C only detaches (exit 130); the job runs on to its deadline.
+3. *In the pod's name*: `job-<slug>--dl<unix-epoch-seconds-UTC>`, e.g.
+   `job-eval-gemma4-baseline--dl1765100000`, so a watchdog can find and kill
+   an overdue pod with no other state.
+
+**Exit status.** RunPod's log-stream endpoint refused this account's key (403)
+for the whole life of a pod, so the launcher follows the job's log and reads
+its exit record through `POST /v2/pods/{id}/exec`. It exits with the job's
+status, `124` if the job hit its deadline, `125` if the pod died or restarted
+without reporting, and never `0` without having read a `0` from the pod.
+
+**Secrets are passed by reference.** The pod's environment holds placeholders
+such as `GH_TOKEN={{ RUNPOD_SECRET_github_token }}` that RunPod fills in at
+boot. Defaults are `github_token` and `hf_token`; `--secret wandb_api_key` adds
+W&B, `--secret ''` attaches none. Private `ghcr.io` images are pulled with the
+registry credential named `ghcr`. A missing secret or credential stops the
+launch before any pod exists, with the exact name to add (RunPod console:
+Settings > Secrets, and Settings > Container Registry Auth).
+
+**Sizing.** GPU names are the neutral ones from `gpus.py` (`L40S`, `H100:2`,
+`H100-PCIe`, ...); on RunPod the GPU price includes CPU and memory, and
+`--cpu` / `--memory` become per-card placement minimums. Without a GPU, the
+smallest CPU flavor and power-of-two vCPU count covering `--cpu`, `--memory`
+and `--disk-gb` is chosen. `--disk-gb` is the scratch disk (default 100 GB on
+GPU pods, 20 GB on CPU pods). Pods are always on secure cloud.
+
+**Placement.** Pods go to RunPod's North American data centers by default
+(`NORTH_AMERICA_DATA_CENTERS`): jobs download their model on every run, and a
+61 GiB download took about 2 minutes in US-CA-2 against 15 in EUR-IS-1.
+`--data-centers any` lifts the constraint; `--data-centers US-TX-3,US-CA-2`
+names the allowed ones. The plan prints the list, and the launcher prints the
+data center the pod landed in; inside the pod RunPod sets `RUNPOD_DC_ID`.
+
 ## Secrets
 
 `make up` reads `.env`. Populate only what you use — SSH auth, `HF_TOKEN`,

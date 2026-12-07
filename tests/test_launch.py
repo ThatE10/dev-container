@@ -739,3 +739,40 @@ class TestPresetCatalogs:
             for key in ("name", "gpu", "cpu", "memory", "hours", "repo"):
                 assert key in p, f"{p.get('name')} missing {key}"
             launch.build_cmd(p)  # must not raise
+
+
+class TestBackendNeutralGpus:
+    """GPU names in presets are neutral (gpus.GPU_TABLE); each backend
+    translates them. The picker still offers exactly Modal's priced cards."""
+
+    def test_picker_is_derived_from_the_neutral_table(self):
+        import gpus
+        names = [v for _, v in launch.GPU_CHOICES if v]
+        assert names == ["T4", "L4", "A10G", "L40S", "A100-40GB", "A100-80GB", "H100", "H200"]
+        assert all(n in gpus.GPU_TABLE for n in names)
+
+    def test_every_shipped_preset_gpu_is_a_neutral_name(self):
+        import gpus
+        for p in launch.read_catalog(launch.BUILTIN_PRESETS_FILE, "builtin"):
+            if p.get("gpu"):
+                name, _, _ = gpus.parse_gpu(p["gpu"])
+                assert name in gpus.GPU_TABLE, p["name"]
+
+    def test_every_shipped_preset_sizes_its_scratch_disk(self):
+        for p in launch.read_catalog(launch.BUILTIN_PRESETS_FILE, "builtin"):
+            assert isinstance(p.get("disk_gb"), int) and p["disk_gb"] > 0, p["name"]
+
+    def test_runpod_price_is_shown_beside_modal(self, monkeypatch, capsys):
+        _feed(monkeypatch, ["", ""])
+        launch.choose_gpu("L40S")
+        line = next(l for l in capsys.readouterr().out.splitlines() if l.strip().endswith(
+            "CPU+RAM included)") and "L40S" in l)
+        assert "$1.95/h" in line and "RunPod ~$1.09/h" in line
+
+    def test_runpod_gpu_hourly(self):
+        assert launch.runpod_gpu_hourly("H100:2") == pytest.approx(2 * 4.39)
+        assert launch.runpod_gpu_hourly("T4") is None
+        assert launch.runpod_gpu_hourly(None) is None
+
+    def test_summary_mentions_the_disk(self):
+        assert "disk 200G" in launch.summarize(_preset(disk_gb=200))
