@@ -34,9 +34,12 @@ GPU_TABLE: dict[str, dict[str, str | None]] = {
     # RunPod lists the 40 GB A100 on community cloud only; secure-only policy.
     "A100-40GB": {"modal": "A100-40GB", "runpod": None},
     "A100-80GB": {"modal": "A100-80GB", "runpod": "NVIDIA A100-SXM4-80GB"},
-    # Modal's H100 is the SXM card; RunPod's "NVIDIA H100 80GB HBM3" is the same.
-    "H100":      {"modal": "H100",      "runpod": "NVIDIA H100 80GB HBM3"},
-    # RunPod-only cheaper H100 variants; Modal does not offer them.
+    # "H100" is the cheapest 80 GB H100 each backend offers: Modal's only H100 is
+    # the SXM card; on RunPod it is the PCIe card ($2.89/h against $4.39/h).
+    "H100":      {"modal": "H100",      "runpod": "NVIDIA H100 PCIe"},
+    # The SXM card by name: Modal's H100, RunPod's "NVIDIA H100 80GB HBM3".
+    "H100-SXM":  {"modal": "H100",      "runpod": "NVIDIA H100 80GB HBM3"},
+    # RunPod-only H100 variants by name; Modal does not offer them.
     "H100-PCIe": {"modal": None,        "runpod": "NVIDIA H100 PCIe"},
     "H100-NVL":  {"modal": None,        "runpod": "NVIDIA H100 NVL"},
     "H200":      {"modal": "H200",      "runpod": "NVIDIA H200"},

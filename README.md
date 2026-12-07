@@ -411,8 +411,9 @@ launch before any pod exists, with the exact name to add (RunPod console:
 Settings > Secrets, and Settings > Container Registry Auth).
 
 **Sizing.** GPU names are the neutral ones from `gpus.py` (`L40S`, `H100:2`,
-`H100-PCIe`, ...); on RunPod the GPU price includes CPU and memory, and
-`--cpu` / `--memory` become per-card placement minimums. Without a GPU, the
+`H100-SXM`, ...). `H100` is the cheapest 80 GB H100 on each backend: the SXM
+card on Modal, the PCIe card on RunPod; name `H100-SXM` for the SXM card. On
+RunPod the GPU price includes CPU and memory, and `--cpu` / `--memory` become per-card placement minimums. Without a GPU, the
 smallest CPU flavor and power-of-two vCPU count covering `--cpu`, `--memory`
 and `--disk-gb` is chosen. `--disk-gb` is the scratch disk (default 100 GB on
 GPU pods, 20 GB on CPU pods). Pods are always on secure cloud.

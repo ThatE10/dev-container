@@ -94,7 +94,7 @@ class TestPlan:
 
     def test_gpu_pod_carries_per_card_minimums(self):
         b = _plan(gpu="H100:2", cpu=32, memory=262144, disk_gb=260)["body"]
-        assert b["gpu"] == {"id": "NVIDIA H100 80GB HBM3", "count": 2,
+        assert b["gpu"] == {"id": "NVIDIA H100 PCIe", "count": 2,
                             "minVcpuCountPerGpu": 16, "minRamPerGpu": 128}
         assert b["disk"] == 260 and "cpu" not in b
 

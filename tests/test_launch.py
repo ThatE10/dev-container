@@ -770,7 +770,8 @@ class TestBackendNeutralGpus:
         assert "$1.95/h" in line and "RunPod ~$1.09/h" in line
 
     def test_runpod_gpu_hourly(self):
-        assert launch.runpod_gpu_hourly("H100:2") == pytest.approx(2 * 4.39)
+        assert launch.runpod_gpu_hourly("H100:2") == pytest.approx(2 * 2.89)
+        assert launch.runpod_gpu_hourly("H100-SXM:2") == pytest.approx(2 * 4.39)
         assert launch.runpod_gpu_hourly("T4") is None
         assert launch.runpod_gpu_hourly(None) is None
 

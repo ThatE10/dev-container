@@ -30,11 +30,19 @@ class TestBackendGpu:
 
     def test_runpod_uses_catalog_ids(self):
         assert gpus.backend_gpu("L40S", "runpod") == ("NVIDIA L40S", 1)
-        assert gpus.backend_gpu("H100:2", "runpod") == ("NVIDIA H100 80GB HBM3", 2)
+        assert gpus.backend_gpu("H100:2", "runpod") == ("NVIDIA H100 PCIe", 2)
+
+    def test_h100_is_the_cheapest_80gb_card_and_sxm_is_by_name(self):
+        """`H100` is the PCIe card on RunPod ($2.89/h) and Modal's H100 (SXM, its
+        only one); `H100-SXM` asks for the SXM card on both."""
+        assert gpus.backend_gpu("H100", "runpod") == ("NVIDIA H100 PCIe", 1)
+        assert gpus.backend_gpu("H100-SXM", "runpod") == ("NVIDIA H100 80GB HBM3", 1)
+        assert gpus.backend_gpu("H100-SXM:2", "modal") == ("H100:2", 2)
+        assert gpus.backend_gpu("H100-NVL", "runpod") == ("NVIDIA H100 NVL", 1)
 
     def test_runpod_ignores_the_exact_mark(self):
         """RunPod never substitutes a GPU type, so `!` means nothing there."""
-        assert gpus.backend_gpu("H100!", "runpod") == ("NVIDIA H100 80GB HBM3", 1)
+        assert gpus.backend_gpu("H100!", "runpod") == ("NVIDIA H100 PCIe", 1)
 
     def test_no_equivalent_is_an_error_naming_the_alternatives(self):
         with pytest.raises(gpus.GpuError, match="no runpod equivalent.*L40S"):
@@ -86,7 +94,8 @@ class TestRunPodCpuShape:
 class TestHourly:
     def test_gpu_price_times_count(self):
         assert gpus.runpod_hourly_usd("L40S") == pytest.approx(1.09)
-        assert gpus.runpod_hourly_usd("H100:2") == pytest.approx(2 * 4.39)
+        assert gpus.runpod_hourly_usd("H100:2") == pytest.approx(2 * 2.89)
+        assert gpus.runpod_hourly_usd("H100-SXM:2") == pytest.approx(2 * 4.39)
 
     def test_cpu_pod_price(self):
         assert gpus.runpod_hourly_usd(None, 4, 16384) == pytest.approx(0.16)

@@ -788,7 +788,7 @@ if __name__ == "__main__":
     parser.add_argument("--max-seconds", type=int, default=None,
                         help="Deadline in seconds from now (overrides --hours)")
     parser.add_argument("--gpu", default=None,
-                        help="Neutral GPU name (L4, L40S, A100-80GB, H100, H100-PCIe, H200, B200; "
+                        help="Neutral GPU name (L4, L40S, A100-80GB, H100 [PCIe on RunPod], H100-SXM, H100-NVL, H200, B200; "
                              ":N for N cards) or a RunPod GPU id. Omit for a CPU pod.")
     parser.add_argument("--cpu", type=float, default=None, help="vCPUs (minimum per card on GPU pods)")
     parser.add_argument("--memory", type=int, default=None, help="RAM in MiB (minimum on GPU pods)")
