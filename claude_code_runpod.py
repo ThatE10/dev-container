@@ -284,8 +284,13 @@ class RunPodClient:
     """The few REST v2 calls this launcher needs, over urllib."""
 
     def __init__(self, api_key: str, base: str = API, urlopen=urllib.request.urlopen):
-        if not api_key:
-            raise RunPodError("RUNPOD_API_KEY is not set")
+        # A Claude cloud environment keeps the key out of the session: its network
+        # proxy adds the Authorization header for api.runpod.io. There the variable
+        # is unset on purpose, and RUNPOD_AUTH_VIA_PROXY=1 says so explicitly, so a
+        # key that is merely missing still fails here and not at the first request.
+        if not api_key and os.environ.get("RUNPOD_AUTH_VIA_PROXY") != "1":
+            raise RunPodError("RUNPOD_API_KEY is not set (set RUNPOD_AUTH_VIA_PROXY=1 only "
+                              "where a network proxy adds the RunPod credential)")
         self._key = api_key
         self._base = base.rstrip("/")
         self._urlopen = urlopen
@@ -295,8 +300,9 @@ class RunPodClient:
         """``(status, parsed JSON or text or None)``. Network failures come back
         as status 0 so callers can tell "transient" from "the API said no"."""
         data = json.dumps(body).encode() if body is not None else None
-        headers = {"Authorization": f"Bearer {self._key}", "User-Agent": USER_AGENT,
-                   "Accept": "application/json"}
+        headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
+        if self._key:
+            headers["Authorization"] = f"Bearer {self._key}"
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(self._base + path, data=data, method=method,
@@ -318,7 +324,11 @@ class RunPodClient:
     def _ok(self, status, payload, what):
         if 200 <= status < 300:
             return payload
-        raise RunPodError(f"{what} failed: HTTP {status}: {_detail(payload)}")
+        hint = ""
+        if status == 401 and not self._key:
+            hint = (" — no RUNPOD_API_KEY was sent and no proxy added one; check the "
+                    "environment's network secret for api.runpod.io")
+        raise RunPodError(f"{what} failed: HTTP {status}: {_detail(payload)}{hint}")
 
     def secret_names(self) -> set[str]:
         st, p = self.request("GET", "/v2/account/secrets")

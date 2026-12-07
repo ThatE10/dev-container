@@ -369,6 +369,9 @@ only — interactive sessions stay on Modal. Only the standard library is used.
 
 ```bash
 export RUNPOD_API_KEY=...            # read from the environment, never a flag
+# In a Claude cloud environment whose network secret adds the credential for
+# api.runpod.io, leave the key unset and say so explicitly instead:
+#   export RUNPOD_AUTH_VIA_PROXY=1
 python claude_code_runpod.py \
   --repo owner/repo --ref 1a2b3c4 --gpu L40S --hours 4 --disk-gb 100 \
   --image ghcr.io/owner/runtime:latest \

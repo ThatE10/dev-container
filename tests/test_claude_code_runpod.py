@@ -384,6 +384,31 @@ class TestClient:
         assert seen["headers"]["User-agent"] == rp.USER_AGENT
         assert json.loads(seen["data"]) == {"name": "x"}
 
+    def test_missing_key_fails_unless_a_proxy_supplies_it(self, monkeypatch):
+        monkeypatch.delenv("RUNPOD_AUTH_VIA_PROXY", raising=False)
+        with pytest.raises(rp.RunPodError, match="RUNPOD_API_KEY is not set"):
+            rp.RunPodClient("")
+
+    def test_proxy_mode_sends_no_authorization_header(self, monkeypatch):
+        monkeypatch.setenv("RUNPOD_AUTH_VIA_PROXY", "1")
+        seen = {}
+
+        def urlopen(req, timeout):
+            seen.update(headers=dict(req.header_items()))
+            return _Resp(200, b'{"secrets": []}')
+
+        assert rp.RunPodClient("", urlopen=urlopen).secret_names() == set()
+        assert "Authorization" not in seen["headers"]
+
+    def test_proxy_mode_explains_a_401(self, monkeypatch):
+        monkeypatch.setenv("RUNPOD_AUTH_VIA_PROXY", "1")
+
+        def urlopen(req, timeout):
+            raise urllib.error.HTTPError(req.full_url, 401, "x", {}, io.BytesIO(b'{"detail": "no"}'))
+
+        with pytest.raises(rp.RunPodError, match="network secret"):
+            rp.RunPodClient("", urlopen=urlopen).secret_names()
+
     def test_404_is_gone_and_5xx_is_unknown(self):
         def urlopen(req, timeout):
             code = 404 if req.full_url.endswith("/gone") else 502
