@@ -109,6 +109,36 @@ class TestPlan:
         assert b["mounts"] == {"network": [{"volumeId": "vol123", "path": "/root/artifacts"}]}
         assert b["dataCenterIds"] == ["US-TX-3"]
 
+    def test_global_volume_beside_network_volumes(self):
+        b = _plan(network_volumes={"/volumes/A": "na", "/volumes/B": "nb"},
+                  global_volume=("g1", "/volumes/G"))["body"]
+        assert b["mounts"] == {
+            "network": [{"volumeId": "na", "path": "/volumes/A"},
+                        {"volumeId": "nb", "path": "/volumes/B"}],
+            "global": [{"volumeId": "g1", "path": "/volumes/G"}]}
+
+    def test_global_volume_alone(self):
+        b = _plan(global_volume=("g1", "/volumes/G"))["body"]
+        assert b["mounts"] == {"global": [{"volumeId": "g1", "path": "/volumes/G"}]}
+
+    def test_no_volumes_no_mounts(self):
+        assert "mounts" not in _plan()["body"]
+
+    @pytest.mark.parametrize("network, glob, match", [
+        ({f"/v/{i}": f"n{i}" for i in range(5)}, None, "at most 4 network"),
+        ({"/v/a": "x"}, ("x", "/v/g"), "mounted once"),
+        ({"/v/a": "a"}, ("g", "/v/a/inner"), "overlap"),
+        ({"/v/a": "a", "/v/a/": "b"}, None, "overlap"),
+        ({"/": "a"}, ("g", "/v/g"), "overlap"),
+        (None, ("g", "relative/path"), "absolute"),
+    ])
+    def test_mount_limits(self, network, glob, match):
+        with pytest.raises(rp.RunPodError, match=match):
+            _plan(network_volumes=network, global_volume=glob)
+
+    def test_sibling_paths_with_a_common_prefix_do_not_overlap(self):
+        assert rp.volume_mounts({"/v/a": "a", "/v/ab": "b"}, None)["network"][1]["path"] == "/v/ab"
+
     def test_job_script_cannot_break_the_heredoc(self):
         with pytest.raises(ValueError):
             rp.build_supervisor("echo hi\nCCM_JOB_EOF\necho escaped", 1765100000, 15, 10)
@@ -329,6 +359,21 @@ class TestMain:
         slug, deadline = rp.parse_pod_name(c.created["name"])
         assert deadline == 1_765_000_000 + 7200
         assert f"DEADLINE={deadline}" in c.created["entrypoint"][2]
+
+    @pytest.mark.parametrize("hours, seconds", [(0.67, 2412), (0.5, 1800), (1e-6, 1),
+                                                (0.0001, 1), (2.00001, 7201)])
+    def test_fractional_hours_round_up_to_whole_seconds(self, hours, seconds):
+        c = FakeClient(reads=[read("", exit_rec="0 done")])
+        _main(c, hours=hours, clock=Clock(1_765_000_000.0))
+        assert rp.parse_pod_name(c.created["name"])[1] == 1_765_000_000 + seconds
+
+    def test_dry_run_prints_the_mounts_and_the_pinned_placement(self):
+        out = io.StringIO()
+        _main(FakeClient(), dry_run=True, out=out, data_center_ids="US-IL-1",
+              network_volumes={"/volumes/A": "na"}, global_volume=("g1", "/volumes/G"))
+        text = out.getvalue()
+        assert "na -> /volumes/A (network), g1 -> /volumes/G (global)" in text
+        assert "placement  : US-IL-1 (network volumes pin" in text
 
     def test_max_seconds_overrides_hours(self):
         c = FakeClient(reads=[read("", exit_rec="0 done")])

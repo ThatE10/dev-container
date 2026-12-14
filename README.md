@@ -376,13 +376,15 @@ python claude_code_runpod.py \
   --repo owner/repo --ref 1a2b3c4 --gpu L40S --hours 4 --disk-gb 100 \
   --image ghcr.io/owner/runtime:latest \
   --run 'python train.py --config configs/big.yaml'
+python claude_code_runpod.py ... --data-centers US-IL-1 \
+  --network-volume <id>:/volumes/data --global-volume <id>:/volumes/cache
 python claude_code_runpod.py ... --dry-run      # the plan and the price, nothing created
 python claude_code_runpod.py --ls               # job pods and their deadlines
 python claude_code_runpod.py --follow <pod-id>  # re-attach after --detach or Ctrl-C
 ```
 
-**Every pod has a deadline**, from `--hours` (or `--max-seconds`); there is no
-way to launch without one. It is enforced three ways:
+**Every pod has a deadline**, from `--hours` (fractions allowed) or
+`--max-seconds`; there is no way to launch without one. It is enforced three ways:
 
 1. *In the pod.* The command runs under `timeout`, killed shortly before the
    deadline. Whatever happens — success, failure, timeout — the pod then records
@@ -427,6 +429,18 @@ GPU pods, 20 GB on CPU pods). Pods are always on secure cloud.
 `--data-centers any` lifts the constraint; `--data-centers US-TX-3,US-CA-2`
 names the allowed ones. The plan prints the list, and the launcher prints the
 data center the pod landed in; inside the pod RunPod sets `RUNPOD_DC_ID`.
+
+**Volumes.** `--network-volume ID:/path` (repeatable, at most four) mounts
+RunPod network volumes; they must all live in one data center, which pins the
+pod there, so name that data center with `--data-centers`. `--global-volume
+ID:/path` mounts one global volume, which has no data-center constraint and
+combines with network volumes. The launcher refuses a fifth network volume, a
+volume named twice, a relative path, or two paths of which one contains the
+other; the plan prints every mount. Without a volume everything lives on the
+container disk and dies with the pod.
+
+**Deadlines in fractions of an hour.** `--hours 0.67` is accepted; the
+deadline is rounded up to whole seconds (2412 s here), never down to zero.
 
 ## Secrets
 

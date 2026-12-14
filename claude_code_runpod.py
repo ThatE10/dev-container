@@ -117,6 +117,11 @@ RC_DETACHED = 130       # Ctrl-C: the launcher let go; the job keeps running
 POD_NAME_RE = re.compile(r"^job-(?P<slug>[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)--dl(?P<deadline>\d{9,11})$")
 SLUG_MAX = 40
 
+#: RunPod's limits on one pod's volumes (the ``Mounts`` schema of
+#: https://api.runpod.io/v2/openapi.json): up to four network volumes, all in the
+#: pod's data center, and at most one global volume, which has no data center.
+MAX_NETWORK_VOLUMES = 4
+
 #: The launcher's own allowance past the deadline before it kills the pod
 #: itself, on top of the in-pod margin.
 LAUNCHER_SLACK_S = 120
@@ -483,6 +488,49 @@ def resolve_compute(gpu: str | None, cpu: float | None, memory: int | None,
             "summary": f"{shape['flavor']} {shape['vcpu']} vCPU / {shape['ram_gb']:g} GB RAM"}
 
 
+def volume_mounts(network_volumes: dict[str, str] | None,
+                  global_volume: tuple[str, str] | None) -> dict | None:
+    """The create-pod ``mounts`` block: network volumes (``{path: id}``) and at
+    most one global volume (``(id, path)``). Refuses what RunPod would reject:
+    more than four network volumes, a volume listed twice, a relative mount
+    path, or two mount paths of which one contains the other."""
+    network = [(vid, path) for path, vid in (network_volumes or {}).items()]
+    every = network + ([tuple(global_volume)] if global_volume else [])
+    if not every:
+        return None
+    if len(network) > MAX_NETWORK_VOLUMES:
+        raise RunPodError(f"a pod mounts at most {MAX_NETWORK_VOLUMES} network volumes; "
+                          f"{len(network)} were given")
+    ids = [vid for vid, _ in every]
+    if len(set(ids)) < len(ids):
+        raise RunPodError("a volume may be mounted once: "
+                          + ", ".join(sorted({v for v in ids if ids.count(v) > 1})))
+    paths = []
+    for vid, path in every:
+        if not vid or not str(path).startswith("/"):
+            raise RunPodError(f"volume {vid!r} needs an absolute mount path, got {path!r}")
+        paths.append(str(path).rstrip("/") + "/")
+    for i, a in enumerate(paths):
+        for b in paths[i + 1:]:
+            if a.startswith(b) or b.startswith(a):
+                raise RunPodError(f"mount paths overlap: {a.rstrip('/') or '/'} and "
+                                  f"{b.rstrip('/') or '/'}")
+    block = {}
+    if network:
+        block["network"] = [{"volumeId": vid, "path": path} for vid, path in network]
+    if global_volume:
+        block["global"] = [{"volumeId": global_volume[0], "path": global_volume[1]}]
+    return block
+
+
+def describe_mounts(mounts: dict | None) -> str:
+    """One line for the plan: each volume, its kind and its mount path."""
+    if not mounts:
+        return "(none: the container disk only)"
+    return ", ".join(f"{m['volumeId']} -> {m['path']} ({kind})"
+                     for kind in ("network", "global") for m in mounts.get(kind, []))
+
+
 def plan_job(*, repo: str | None, ref: str, run_cmd: str, deadline_epoch: int,
              total_seconds: int, slug: str, image: str, gpu: str | None = None,
              cpu: float | None = None, memory: int | None = None,
@@ -491,6 +539,7 @@ def plan_job(*, repo: str | None, ref: str, run_cmd: str, deadline_epoch: int,
              extra_env: dict[str, str] | None = None,
              extra_repos: list[str] | None = None,
              network_volumes: dict[str, str] | None = None,
+             global_volume: tuple[str, str] | None = None,
              data_center_ids: list[str] | None = None) -> dict:
     """Everything about the pod except the registry credential's id: the
     create-pod body, plus a few facts for printing. Pure (no HTTP)."""
@@ -515,9 +564,9 @@ def plan_job(*, repo: str | None, ref: str, run_cmd: str, deadline_epoch: int,
     body = {"name": name, "image": image, "cloud": "SECURE",
             "entrypoint": ["bash", "-c", script], "env": env, "disk": compute["disk"]}
     body.update({k: compute[k] for k in ("gpu", "cpu") if k in compute})
-    if network_volumes:
-        body["mounts"] = {"network": [{"volumeId": vid, "path": path}
-                                      for path, vid in network_volumes.items()]}
+    mounts = volume_mounts(network_volumes, global_volume)
+    if mounts:
+        body["mounts"] = mounts
     if data_center_ids:
         body["dataCenterIds"] = list(data_center_ids)
     if len(json.dumps(body)) > 100_000:
@@ -660,6 +709,7 @@ def main(repo: str | None = None,
          extra_env: dict[str, str] | None = None,
          extra_repos: list[str] | None = None,
          network_volumes: dict[str, str] | None = None,
+         global_volume: tuple[str, str] | None = None,
          data_center_ids: list[str] | str | None = "north-america",
          job_name: str | None = None,
          detach: bool = False,
@@ -676,8 +726,9 @@ def main(repo: str | None = None,
     is mandatory: it sets the pod's deadline. ``secrets`` are RunPod secret
     *names* (default ``DEFAULT_SECRETS``; ``[]`` for none);
     ``registry_credential`` "auto" uses ``ghcr`` for ghcr.io images and none
-    otherwise. ``network_volumes`` maps a mount path to a network-volume id.
-    ``data_center_ids`` defaults to the North American data centers;
+    otherwise. ``network_volumes`` maps a mount path to a network-volume id
+    (at most four, all in the pod's data center); ``global_volume`` is one
+    ``(id, path)`` global volume. ``data_center_ids`` defaults to the North American data centers;
     ``"any"`` places the pod anywhere (see ``resolve_data_centers``).
     """
     out = out or sys.stdout
@@ -687,7 +738,9 @@ def main(repo: str | None = None,
     if max_seconds is not None:
         total = int(max_seconds)
     elif hours is not None:
-        total = int(round(float(hours) * 3600))
+        # Fractional hours are rounded up to whole seconds (round() first
+        # strips float noise: 0.67 * 3600 is not exactly 2412).
+        total = math.ceil(round(float(hours) * 3600, 6))
     else:
         total = 0
     if total <= 0:
@@ -706,7 +759,8 @@ def main(repo: str | None = None,
                         memory=memory, disk_gb=disk_gb, secrets=secrets,
                         registry_credential=registry_credential, post_clone=post_clone,
                         extra_env=extra_env, extra_repos=extra_repos,
-                        network_volumes=network_volumes, data_center_ids=data_center_ids)
+                        network_volumes=network_volumes, global_volume=global_volume,
+                        data_center_ids=data_center_ids)
     except GpuError as e:
         raise RunPodError(str(e)) from e
 
@@ -723,7 +777,10 @@ def main(repo: str | None = None,
     say(f"deadline   : {deadline} = {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(deadline))} UTC "
         f"({total}s); in-pod timeout {plan['margin']}s before it, self-delete grace {plan['grace']}s")
     say(f"secrets    : {', '.join(secrets) or '(none)'} (by reference)")
-    say("placement  : " + (", ".join(data_center_ids) if data_center_ids else "any data center"))
+    say("placement  : " + (", ".join(data_center_ids) if data_center_ids else "any data center")
+        + (" (network volumes pin the pod to their own data center)"
+           if network_volumes else ""))
+    say(f"mounts     : {describe_mounts(plan['body'].get('mounts'))}")
     if dry_run:
         say("dry run: nothing created")
         return 0
@@ -814,7 +871,10 @@ if __name__ == "__main__":
     parser.add_argument("--run", default=None, metavar="CMD", help="The command to run")
     parser.add_argument("--name", default=None, help="Slug for the pod name (default: repo name)")
     parser.add_argument("--network-volume", action="append", default=None, metavar="ID:/path",
-                        help="Attach a RunPod network volume (repeatable)")
+                        help=f"Attach a RunPod network volume (repeatable, at most "
+                             f"{MAX_NETWORK_VOLUMES}; all in one data center, which pins the pod)")
+    parser.add_argument("--global-volume", default=None, metavar="ID:/path",
+                        help="Attach one RunPod global volume (no data-center constraint)")
     parser.add_argument("--data-centers", default="north-america",
                         help="Where the pod may run: 'north-america' (default), 'any', or a "
                              "comma-separated list of RunPod data center ids")
@@ -832,18 +892,20 @@ if __name__ == "__main__":
             secrets = None
         else:
             secrets = [s for s in args.secrets if s]
-        vols = {}
-        for spec in args.network_volume or []:
+        def mount_spec(flag, spec):
             vid, _, path = spec.partition(":")
             if not vid or not path.startswith("/"):
-                parser.error(f"--network-volume expects ID:/absolute/path, got {spec!r}")
-            vols[path] = vid
+                parser.error(f"{flag} expects ID:/absolute/path, got {spec!r}")
+            return vid, path
+        vols = dict(reversed(mount_spec("--network-volume", spec))
+                    for spec in args.network_volume or [])
+        gvol = mount_spec("--global-volume", args.global_volume) if args.global_volume else None
         sys.exit(main(args.repo, args.ref, args.hours, run_cmd=args.run,
                       max_seconds=args.max_seconds, gpu=args.gpu, cpu=args.cpu,
                       memory=args.memory, disk_gb=args.disk_gb, image_base=args.image,
                       secrets=secrets, registry_credential=args.registry_credential or None,
                       post_clone=args.post_clone, network_volumes=vols or None,
-                      data_center_ids=args.data_centers, job_name=args.name,
+                      global_volume=gvol, data_center_ids=args.data_centers, job_name=args.name,
                       detach=args.detach, dry_run=args.dry_run))
     except RunPodError as e:
         print(f"error: {e}", file=sys.stderr)

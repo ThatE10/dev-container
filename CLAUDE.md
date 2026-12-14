@@ -55,8 +55,14 @@ Do not change these casually; each has a reader elsewhere.
   `github_token` and `hf_token` (`wandb_api_key` optional), and the private image
   is pulled with the registry credential `ghcr`. The API key is read from
   `RUNPOD_API_KEY`, never from a flag.
-- **Placement**: North American data centers by default, because every job
-  downloads its model and that is fast there.
+- **Placement**: North American data centers by default, because downloads
+  are fast there. A mounted network volume pins the pod to that volume's data
+  center.
+- **Volumes**: `--network-volume ID:/path` (at most four, all in one data
+  center) and one `--global-volume ID:/path`; `volume_mounts()` refuses what
+  RunPod would reject. Which volumes exist and where they mount is `rspd-dev`'s
+  business (`volumes:` in its `infra/modal_presets.yaml`), not this
+  repository's.
 - **GPU names**: `gpus.GPU_TABLE` and `rspd-dev`'s `infra/modal_presets.yaml`
   `gpus:` table must stay identical. `H100` is the cheapest 80 GB H100 on each
   backend (PCIe on RunPod, SXM on Modal); `H100-SXM` names the SXM card.
@@ -77,8 +83,10 @@ Do not change these casually; each has a reader elsewhere.
 
 ## Working here
 
-Branch, commit, push; never push to `main` directly, never force-push. Run the
-tests before every push:
+Branch, commit, push; never push to `main` directly, never force-push. Every
+commit an agent makes ends with the trailer
+`Co-Authored-By: Ethan <ethan@e-10.net>`, beside the attribution trailers the
+session itself adds. Run the tests before every push:
 
 ```bash
 python3 -m pytest -q
