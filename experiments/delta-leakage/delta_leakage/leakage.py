@@ -63,9 +63,11 @@ class LeakageAccumulator:
             x = inputs[name]
             assert x.is_floating_point(), f"{name}: token inputs are not supported"
             x = x.detach().float().reshape(-1, x.shape[-1])
-            wx = x @ w.T
-            cx = x @ self._wc[name].T
-            dx = x @ (w - self._wc[name]).T
+            # the caller may be inside a bf16 autocast region; these products stay in float32
+            with torch.autocast(device_type=x.device.type, enabled=False):
+                wx = x @ w.T
+                cx = x @ self._wc[name].T
+                dx = x @ (w - self._wc[name]).T
             s = self.sums[name]
             s.wx_sq += wx.pow(2).sum(dtype=torch.float64).item()
             s.comp_err_sq += (cx - wx).pow(2).sum(dtype=torch.float64).item()

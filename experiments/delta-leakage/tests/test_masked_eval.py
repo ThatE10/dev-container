@@ -189,3 +189,34 @@ def test_grid_on_a_linear_map_with_mse_and_zero_ci():
     assert res["ci_masked/delta=zero"]["rel_mse"] == pytest.approx(res["zero_masked/delta=zero"]["rel_mse"])
     # no components and no delta outputs zero, so the relative error is exactly 1
     assert res["zero_masked/delta=zero"]["rel_mse"] == pytest.approx(1.0)
+
+
+def test_run_until_converged_stops_and_checkpoints(tmp_path):
+    from delta_leakage.runner import converged, run_until_converged
+
+    model = tiny_lm()
+    groups = ([lm_batch(seed=s)] for s in range(100))
+    out = run_until_converged(
+        model, groups, prepare=me.make_prepare(model, "continuous"), score_fn=me.lm_score,
+        reconstruction_loss=recon_loss_kl, sampling="continuous", pgd_config=pgd_config(n_steps=2),
+        metric="ce", min_groups=3, max_groups=6, rel_tol=10.0, abs_floor=10.0,
+        checkpoint_path=tmp_path / "ck.json", log=lambda _: None,
+    )
+    assert out["converged"] and out["n_groups"] == 3  # loose tolerance: stops at min_groups
+    assert (tmp_path / "ck.json").exists()
+    assert set(out["leakage"]) == {"mlp", "out"}
+
+    groups = ([lm_batch(seed=s)] for s in range(100))
+    out = run_until_converged(
+        model, groups, prepare=me.make_prepare(model, "continuous"), score_fn=me.lm_score,
+        reconstruction_loss=recon_loss_kl, sampling="continuous", pgd_config=None,
+        metric="ce", min_groups=2, max_groups=4, rel_tol=0.0, abs_floor=0.0,
+        modes=("unmasked", "zero_masked"), log=lambda _: None,
+    )
+    assert not out["converged"] and out["n_groups"] == 4  # impossible tolerance: runs to the cap
+
+    summary = {"target": {"ce": {"mean": 2.0, "sem": 0.001, "n": 5}},
+               "a": {"ce": {"mean": 3.0, "sem": 0.02, "n": 5}},
+               "b": {"ce": {"mean": 2.1, "sem": 0.0015, "n": 5}}}
+    ok, failing = converged(summary, "ce", rel_tol=0.01, abs_floor=0.002)
+    assert not ok and set(failing) == {"a"}

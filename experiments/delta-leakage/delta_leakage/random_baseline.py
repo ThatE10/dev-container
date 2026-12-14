@@ -35,11 +35,14 @@ def capped_k(model: ComponentModel, name: str, k: int) -> int:
 
 
 @contextmanager
-def random_components(model: ComponentModel, k: int, seed: int) -> Iterator[dict[str, int]]:
+def random_components(
+    model: ComponentModel, k: int | dict[str, int], seed: int
+) -> Iterator[dict[str, int]]:
     """Temporarily replace every module's components by ``Rand(1..K)``; restores them on exit.
 
-    Each rank-1 term is split evenly between the two factors (``sqrt(s_k)`` on each); the unused
-    component slots are zero. Yields the ``K`` actually used per module.
+    ``k`` is one value for every module or a value per module. Each rank-1 term is split evenly
+    between the two factors (``sqrt(s_k)`` on each); the unused component slots are zero. Yields
+    the ``K`` actually used per module.
     """
     saved = {
         name: (comp.V.detach().clone(), comp.U.detach().clone())
@@ -51,7 +54,7 @@ def random_components(model: ComponentModel, k: int, seed: int) -> Iterator[dict
             for i, (name, comp) in enumerate(model.components.items()):
                 gen = torch.Generator().manual_seed(seed * 100_003 + i)
                 u, s, vh = gaussian_svd(model.target_weight(name), gen)
-                kk = capped_k(model, name, k)
+                kk = capped_k(model, name, k[name] if isinstance(k, dict) else k)
                 root = s[:kk].sqrt()
                 v_new = torch.zeros_like(comp.V)  # (d_in, C)
                 u_new = torch.zeros_like(comp.U)  # (C, d_out)
