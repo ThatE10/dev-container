@@ -31,6 +31,9 @@ GPU_TABLE: dict[str, dict[str, str | None]] = {
     "L4":        {"modal": "L4",        "runpod": "NVIDIA L4"},
     "A10G":      {"modal": "A10G",      "runpod": None},
     "L40S":      {"modal": "L40S",      "runpod": "NVIDIA L40S"},
+    # RunPod only, 24 GB: the one card US-IL-1 (the standing network volumes' data
+    # center) stocked on 2026-12-14, so a job that mounts them can be placed there.
+    "RTX4090":   {"modal": None,        "runpod": "NVIDIA GeForce RTX 4090"},
     # RunPod lists the 40 GB A100 on community cloud only; secure-only policy.
     "A100-40GB": {"modal": "A100-40GB", "runpod": None},
     "A100-80GB": {"modal": "A100-80GB", "runpod": "NVIDIA A100-SXM4-80GB"},
@@ -50,6 +53,7 @@ GPU_TABLE: dict[str, dict[str, str | None]] = {
 RUNPOD_GPU_USD_HR: dict[str, float] = {
     "NVIDIA L4": 0.69,
     "NVIDIA L40S": 1.09,
+    "NVIDIA GeForce RTX 4090": 0.89,     # catalog, 2026-12-14
     "NVIDIA A100-SXM4-80GB": 2.19,
     "NVIDIA H100 80GB HBM3": 4.39,
     "NVIDIA H100 PCIe": 2.89,

@@ -39,6 +39,7 @@ class TestBackendGpu:
         assert gpus.backend_gpu("H100-SXM", "runpod") == ("NVIDIA H100 80GB HBM3", 1)
         assert gpus.backend_gpu("H100-SXM:2", "modal") == ("H100:2", 2)
         assert gpus.backend_gpu("H100-NVL", "runpod") == ("NVIDIA H100 NVL", 1)
+        assert gpus.backend_gpu("RTX4090", "runpod") == ("NVIDIA GeForce RTX 4090", 1)
 
     def test_runpod_ignores_the_exact_mark(self):
         """RunPod never substitutes a GPU type, so `!` means nothing there."""
