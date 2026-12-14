@@ -95,33 +95,21 @@ def make_config(
     """Training configuration.
 
     ``tms``: the loss set of upstream's ``tms_40-10_config.yaml`` (importance minimality and
-    stochastic reconstruction, with the faithfulness warm-up). ``paper``: additionally the
-    faithfulness loss and the persistent adversarial reconstruction loss, as in the paper's
-    language-model run (``pile_llama_simple_mlp-4L.yaml``).
+    stochastic reconstruction, with the faithfulness warm-up). ``adversarial``: additionally an
+    adversarial reconstruction loss in training, in the form upstream's toy configuration
+    ``resid_mlp2_config.yaml`` uses it (one sign-gradient step of size 1 from a random start,
+    sources shared across the batch). The persistent adversary of the paper's language-model
+    run cannot be used here: upstream restricts it to language-model tasks.
     """
     losses: list[dict[str, Any]] = [
         {"classname": "ImportanceMinimalityLoss", "coeff": importance_coeff, "pnorm": 2.0, "beta": 0},
         {"classname": "StochasticReconLoss", "coeff": 1.0},
     ]
-    if recipe == "paper":
-        losses[0] = {
-            "classname": "ImportanceMinimalityLoss", "coeff": importance_coeff, "pnorm": 2.0,
-            "beta": 0.5, "p_anneal_start_frac": 0.0, "p_anneal_final_p": 0.4,
-            "p_anneal_end_frac": 1.0,
-        }  # fmt: skip
-        losses += [
-            {"classname": "FaithfulnessLoss", "coeff": 1.0e3},
-            {
-                "classname": "PersistentPGDReconLoss", "coeff": 0.5,
-                "optimizer": {
-                    "type": "adam", "beta1": 0.5, "beta2": 0.99, "eps": 1.0e-8,
-                    "lr_schedule": {"start_val": 0.01, "warmup_pct": 0.025, "final_val_frac": 1.0,
-                                    "fn_type": "constant"},
-                },
-                "scope": {"type": "single_source"},
-                "use_sigmoid_parameterization": False, "n_warmup_steps": 2,
-            },
-        ]  # fmt: skip
+    if recipe == "adversarial":
+        losses.append(
+            {"classname": "PGDReconLoss", "coeff": 1.0, "init": "random", "step_size": 1.0,
+             "n_steps": 1, "mask_scope": "shared_across_batch"}
+        )  # fmt: skip
     elif recipe != "tms":
         raise ValueError(f"unknown recipe {recipe!r}")
     schedule = {"start_val": lr, "fn_type": "cosine", "warmup_pct": 0.0, "final_val_frac": 0.0}
@@ -347,7 +335,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--recipe", choices=["tms", "paper"], default="tms")
+    ap.add_argument("--recipe", choices=["tms", "adversarial"], default="tms")
     ap.add_argument("--steps", type=int, default=20_000)
     ap.add_argument("--C", type=int, default=500)
     ap.add_argument("--p", type=float, default=0.02, help="probability that a true term is active")
