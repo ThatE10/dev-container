@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta matrix toy study</title>
+<meta name="claude:search" content="Research report on the delta matrix of a parameter decomposition (VPD) trained on a toy 500 by 500 weight matrix of exact rank 300. It shows how reconstruction error changes when the delta is removed or held at causal importance 1 under causal-importance, stochastic and adversarial masks, the leakage of the components and of the delta, and a baseline of random rank-1 components. Charts with matching tables, light and dark themes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: one reading column (max 780px); charts and tables sit on raised cards inside it */
+  --page:#f5f6f8; --surface:#ffffff; --ink:#191c21; --ink-2:#5c6370; --rule:#e3e6eb; --base:#bfc4cc;
+  --s1:#257de0; --s2:#f47230; --s3:#00b894; --accent:#1b64be;
+  --font-display:"IBM Plex Serif",Georgia,serif; --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){color-scheme:dark;
+    --page:#0d0f12; --surface:#181b20; --ink:#eceef1; --ink-2:#9aa1ad; --rule:#2a2e36; --base:#454b57;
+    --s1:#338ced; --s2:#e76624; --s3:#00a888; --accent:#6aabf1;}
+}
+:root[data-theme="dark"]{color-scheme:dark;
+  --page:#0d0f12; --surface:#181b20; --ink:#eceef1; --ink-2:#9aa1ad; --rule:#2a2e36; --base:#454b57;
+  --s1:#338ced; --s2:#e76624; --s3:#00a888; --accent:#6aabf1;}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.6 var(--font-body)}
+main{max-width:812px;margin:0 auto;padding:40px 16px 72px;display:flex;flex-direction:column;gap:28px}
+header{display:flex;flex-direction:column;gap:10px}
+h1{font:600 2rem/1.15 var(--font-display);margin:0;text-wrap:balance}
+h2{font:600 1.3rem/1.25 var(--font-display);margin:0;text-wrap:balance}
+h3{font:600 .95rem/1.3 var(--font-body);margin:0}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:14px}
+.lede{color:var(--ink-2);font-size:1.05rem}
+.status{align-self:flex-start;font:500 .8rem/1 var(--font-mono);padding:7px 10px;border:1px solid var(--base);border-radius:4px;color:var(--ink-2)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:14px 14px 12px;display:flex;flex-direction:column;gap:4px}
+.tile .k{font-size:.8rem;color:var(--ink-2);line-height:1.3}
+.tile .v{font:600 1.3rem/1.25 var(--font-body);white-space:nowrap}
+.tile .d{font-size:.75rem;color:var(--ink-2);line-height:1.35}
+ol.findings{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:10px;max-width:70ch}
+ol.findings b{font-weight:600}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.card .sub{color:var(--ink-2);font-size:.88rem;max-width:72ch}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.chart{width:100%;height:auto;display:block;font-family:var(--font-body)}
+.chartwrap{overflow-x:auto}
+.chartwrap .chart{min-width:620px}
+.chartwrap .chart.small{min-width:0}
+.grid{stroke:var(--rule);stroke-width:1}
+.base{stroke:var(--base);stroke-width:1}
+.rowline{stroke:var(--rule);stroke-width:1}
+.ref{stroke:var(--ink-2);stroke-width:1.5;stroke-dasharray:6 4}
+.tick{fill:var(--ink-2);font-size:11.5px;font-variant-numeric:tabular-nums}
+.axis{fill:var(--ink-2);font-size:12px}
+.rowlabel{fill:var(--ink);font-size:13px}
+.note,.endlabel{fill:var(--ink-2);font-size:12px}
+.endlabel{fill:var(--ink)}
+.s1{stroke:var(--s1)} .s2{stroke:var(--s2)} .s3{stroke:var(--s3)}
+circle.ring.s1,.fill.s1{fill:var(--s1)} circle.ring.s2,.fill.s2{fill:var(--s2)} circle.ring.s3,.fill.s3{fill:var(--s3)}
+circle.ring{stroke:var(--surface);stroke-width:2}
+.fill{stroke:none}
+.line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.line.thin{stroke-width:1.5;opacity:.85}
+.whisker{stroke-width:2;opacity:.45;stroke-linecap:round}
+.hit{fill:transparent;stroke:none;cursor:default;outline:none}
+.hit:focus-visible{stroke:var(--ink);stroke-width:1.5}
+.legend{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.85rem;color:var(--ink-2)}
+.legend li{display:flex;align-items:center;gap:7px}
+.sw{width:10px;height:10px;border-radius:50%;display:inline-block}
+.sw.s1{background:var(--s1)} .sw.s2{background:var(--s2)} .sw.s3{background:var(--s3)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+td{white-space:nowrap}
+th:first-child{text-align:left}
+tr:first-child th{font-weight:600;color:var(--ink-2);font-size:.78rem;border-bottom:1px solid var(--base);vertical-align:bottom}
+th[scope=row]{font-weight:500;min-width:150px}
+td.muted{color:var(--ink-2)}
+sup{font-size:.7em}
+dl{margin:0;display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:8px 18px;font-size:.92rem}
+dt{font-family:var(--font-mono);font-size:.82rem;color:var(--ink-2);padding-top:2px}
+dd{margin:0;max-width:62ch}
+ul.plain{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;max-width:70ch}
+code{font-family:var(--font-mono);font-size:.86em}
+footer{color:var(--ink-2);font-size:.82rem;border-top:1px solid var(--rule);padding-top:14px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--page);font-size:.8rem;line-height:1.35;padding:6px 9px;border-radius:5px;max-width:300px;opacity:0;transition:opacity .08s;z-index:5}
+@media (max-width:520px){dl{grid-template-columns:1fr;gap:2px 0} dd{margin-bottom:8px} h1{font-size:1.6rem}}
+@media (prefers-reduced-motion:reduce){#tip{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <span class="status">Interim · seed 0 only · 14 December 2026</span>
+  <h1>The delta matrix in a toy parameter decomposition</h1>
+  <p class="lede">A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A<sub>c</sub>B<sub>c</sub> + Δ with
+  the reference VPD code. The study asks what the delta Δ contributes: how the output error changes when Δ is removed
+  or held at causal importance 1, and how much of WX each term carries.</p>
+</header>
+
+<section aria-label="Headline numbers">
+  <div class="tiles"><div class="tile"><span class="k">Alive components, of 300 true terms</span><span class="v">300</span><span class="d">one seed</span></div><div class="tile"><span class="k">Matched cosine similarity</span><span class="v">0.9890</span><span class="d">one seed</span></div><div class="tile"><span class="k">E<sub>comp</sub>, components alone</span><span class="v">7.28 × 10<sup>−4</sup></span><span class="d">one seed</span></div><div class="tile"><span class="k">E<sub>Δ</sub>, delta alone</span><span class="v">1.04</span><span class="d">one seed</span></div><div class="tile"><span class="k">‖Δ‖²<sub>F</sub> / ‖W‖²<sub>F</sub></span><span class="v">0.0254</span><span class="d">one seed</span></div></div>
+  <p class="sub" style="color:var(--ink-2);font-size:.85rem">Mean across 1 seed of the stochastic recipe, 10,000 steps; inputs are sparse non-negative
+  combinations of the 300 true input directions, each active with probability 0.02.</p>
+</section>
+
+<section>
+  <h2>Findings</h2>
+  <ol class="findings"><li><b>Recovery.</b> Across 1 seed (0) of the stochastic recipe, 10,000 steps, exactly 300 components stay alive for 300 true rank-1 terms; the matched cosine similarity to the true terms averages 0.9890, with a minimum of 0.9757 over all matched terms.</li><li><b>Leakage of each term.</b> The components alone miss WX by E<sub>comp</sub> = 7.28 × 10<sup>−4</sup>; the delta alone misses it by E<sub>Δ</sub> = 1.04, which lies above E<sub>comp</sub> in every seed. The cross term is −0.0457 and the delta holds 0.0254 of ‖W‖²<sub>F</sub>. E<sub>Δ</sub> exceeds 1, so the delta alone is a worse predictor of WX than an output of zero: in this toy the information sits in the components and not in ΔX.</li><li><b>Unmasked model without the delta.</b> With every component on and the delta removed, the relative squared error is 7.28 × 10<sup>−4</sup> (equal to E<sub>comp</sub> by construction); with the delta present it is 2.65 × 10<sup>−13</sup>, the floating-point rounding floor.</li><li><b>Delta at causal importance 1.</b> Holding the delta at mask 1 instead of removing it raises the error under causal-importance masks (×1.48); stochastic masks (×1.26); adversarial masks, shared across the group (×1.65); adversarial masks, per input (×1.24); uniform random masks (×1.07), and lowers it under rounded causal-importance masks (×0.38). The factor in brackets is the mean ratio of the two errors across seeds.</li><li><b>Random baseline.</b> For random rank-1 components taken from the SVD of a norm-matched Gaussian matrix, the same two leakage terms are K = 10: 1.05 for the random components and 0.0443 for Δ<sub>rand</sub>; K = 300: 1.57 for the random components and 0.57 for Δ<sub>rand</sub>; K = 500: 1.6 for the random components and 0.603 for Δ<sub>rand</sub>. The random components miss WX by more than an output of zero would at every K, and Δ<sub>rand</sub> = W − Rand(1…K) carries the signal, which is the reverse of the trained decomposition.</li></ol>
+</section>
+
+<section>
+  <h2>Error by mask mode and delta policy</h2>
+  <div class="card">
+    <p class="sub">Each dot is the mean across 1 seed of the stochastic recipe, 10,000 steps; a faint bar spans the range between seeds. Every run evaluates
+    10 groups of 1,024 held-out inputs, 4 mask samples per group for the
+    stochastic rows, and the worst of 3 random initialisations for the adversarial rows
+    (20 sign-gradient steps of size 0.1). Lower is better; 1 equals an output of zero.</p>
+    <ul class="legend"><li><span class="sw s1"></span>Δ removed (mask 0)</li><li><span class="sw s2"></span>Δ present (mask 1)</li><li><span class="sw s3"></span>upstream default</li></ul>
+    <div class="chartwrap"><svg viewBox="0 0 760 454" role="img" aria-labelledby="g1t" class="chart"><title id="g1t">Relative squared error by mask mode and delta policy</title><line class="grid" x1="268.0" x2="268.0" y1="28" y2="408"/><text class="tick" x="268.0" y="424" text-anchor="middle">0.0001</text><line class="grid" x1="375.3" x2="375.3" y1="28" y2="408"/><text class="tick" x="375.3" y="424" text-anchor="middle">0.001</text><line class="grid" x1="482.6" x2="482.6" y1="28" y2="408"/><text class="tick" x="482.6" y="424" text-anchor="middle">0.01</text><line class="grid" x1="590.0" x2="590.0" y1="28" y2="408"/><text class="tick" x="590.0" y="424" text-anchor="middle">0.1</text><line class="grid" x1="697.3" x2="697.3" y1="28" y2="408"/><text class="tick" x="697.3" y="424" text-anchor="middle">1</text><text class="axis" x="504" y="446" text-anchor="middle">relative squared error ‖out − Wx‖² / ‖Wx‖² (logarithmic)</text><text class="rowlabel" x="254" y="61.0" text-anchor="end">All components on</text><circle class="ring s1" cx="360.5" cy="46.0" r="5"/><circle class="hit" cx="360.5" cy="46.0" r="12" tabindex="0" data-tip="All components on · Δ removed (mask 0): 7.28 × 10^-4"/><path class="s2 fill" d="M270,57.0 l9,-5 v10 z"/><circle class="hit" cx="274" cy="57.0" r="12" tabindex="0" data-tip="All components on · Δ present (mask 1): 2.65 × 10^-13"/><text class="note" x="286" y="61.0">2.65 × 10^-13 (off scale: rounding floor)</text><line class="rowline" x1="0" x2="740" y1="80.0" y2="80.0"/><text class="rowlabel" x="254" y="107.0" text-anchor="end">Rounded causal-importance masks</text><circle class="ring s1" cx="427.8" cy="92.0" r="5"/><circle class="hit" cx="427.8" cy="92.0" r="12" tabindex="0" data-tip="Rounded causal-importance masks · Δ removed (mask 0): 0.00309"/><circle class="ring s2" cx="383.0" cy="103.0" r="5"/><circle class="hit" cx="383.0" cy="103.0" r="12" tabindex="0" data-tip="Rounded causal-importance masks · Δ present (mask 1): 0.00118"/><line class="rowline" x1="0" x2="740" y1="126.0" y2="126.0"/><text class="rowlabel" x="254" y="153.0" text-anchor="end">Causal-importance masks</text><circle class="ring s1" cx="428.2" cy="138.0" r="5"/><circle class="hit" cx="428.2" cy="138.0" r="12" tabindex="0" data-tip="Causal-importance masks · Δ removed (mask 0): 0.00311"/><circle class="ring s2" cx="446.6" cy="149.0" r="5"/><circle class="hit" cx="446.6" cy="149.0" r="12" tabindex="0" data-tip="Causal-importance masks · Δ present (mask 1): 0.00461"/><line class="rowline" x1="0" x2="740" y1="172.0" y2="172.0"/><text class="rowlabel" x="254" y="199.0" text-anchor="end">Stochastic masks</text><circle class="ring s1" cx="393.9" cy="184.0" r="5"/><circle class="hit" cx="393.9" cy="184.0" r="12" tabindex="0" data-tip="Stochastic masks · Δ removed (mask 0): 0.00149"/><circle class="ring s2" cx="404.7" cy="195.0" r="5"/><circle class="hit" cx="404.7" cy="195.0" r="12" tabindex="0" data-tip="Stochastic masks · Δ present (mask 1): 0.00188"/><circle class="ring s3" cx="396.4" cy="206.0" r="5"/><circle class="hit" cx="396.4" cy="206.0" r="12" tabindex="0" data-tip="Stochastic masks · upstream default: 0.00157"/><line class="rowline" x1="0" x2="740" y1="218.0" y2="218.0"/><text class="rowlabel" x="254" y="245.0" text-anchor="end">Adversarial masks, shared across the group</text><circle class="ring s1" cx="437.7" cy="230.0" r="5"/><circle class="hit" cx="437.7" cy="230.0" r="12" tabindex="0" data-tip="Adversarial masks, shared across the group · Δ removed (mask 0): 0.00381"/><circle class="ring s2" cx="461.1" cy="241.0" r="5"/><circle class="hit" cx="461.1" cy="241.0" r="12" tabindex="0" data-tip="Adversarial masks, shared across the group · Δ present (mask 1): 0.00629"/><circle class="ring s3" cx="457.3" cy="252.0" r="5"/><circle class="hit" cx="457.3" cy="252.0" r="12" tabindex="0" data-tip="Adversarial masks, shared across the group · upstream default: 0.0058"/><line class="rowline" x1="0" x2="740" y1="264.0" y2="264.0"/><text class="rowlabel" x="254" y="291.0" text-anchor="end">Adversarial masks, per input</text><circle class="ring s1" cx="459.1" cy="276.0" r="5"/><circle class="hit" cx="459.1" cy="276.0" r="12" tabindex="0" data-tip="Adversarial masks, per input · Δ removed (mask 0): 0.00603"/><circle class="ring s2" cx="469.1" cy="287.0" r="5"/><circle class="hit" cx="469.1" cy="287.0" r="12" tabindex="0" data-tip="Adversarial masks, per input · Δ present (mask 1): 0.00747"/><circle class="ring s3" cx="466.5" cy="298.0" r="5"/><circle class="hit" cx="466.5" cy="298.0" r="12" tabindex="0" data-tip="Adversarial masks, per input · upstream default: 0.00707"/><line class="rowline" x1="0" x2="740" y1="310.0" y2="310.0"/><text class="rowlabel" x="254" y="337.0" text-anchor="end">Uniform random masks</text><circle class="ring s1" cx="645.7" cy="322.0" r="5"/><circle class="hit" cx="645.7" cy="322.0" r="12" tabindex="0" data-tip="Uniform random masks · Δ removed (mask 0): 0.331"/><circle class="ring s2" cx="648.7" cy="333.0" r="5"/><circle class="hit" cx="648.7" cy="333.0" r="12" tabindex="0" data-tip="Uniform random masks · Δ present (mask 1): 0.353"/><line class="rowline" x1="0" x2="740" y1="356.0" y2="356.0"/><text class="rowlabel" x="254" y="383.0" text-anchor="end">All components off</text><circle class="ring s1" cx="697.3" cy="368.0" r="5"/><circle class="hit" cx="697.3" cy="368.0" r="12" tabindex="0" data-tip="All components off · Δ removed (mask 0): 1"/><circle class="ring s2" cx="699.3" cy="379.0" r="5"/><circle class="hit" cx="699.3" cy="379.0" r="12" tabindex="0" data-tip="All components off · Δ present (mask 1): 1.04"/></svg></div>
+    <div class="scroll"><table><tr><th>Mask mode</th><th>Δ removed (mask 0)</th><th>Δ present (mask 1)</th><th>upstream default</th></tr><tr><th scope="row">All components on</th><td>7.28 × 10<sup>−4</sup></td><td>2.65 × 10<sup>−13</sup></td><td class="muted">same as Δ removed</td></tr><tr><th scope="row">Rounded causal-importance masks</th><td>0.00309</td><td>0.00118</td><td class="muted">same as Δ removed</td></tr><tr><th scope="row">Causal-importance masks</th><td>0.00311</td><td>0.00461</td><td class="muted">same as Δ removed</td></tr><tr><th scope="row">Stochastic masks</th><td>0.00149</td><td>0.00188</td><td>0.00157</td></tr><tr><th scope="row">Adversarial masks, shared across the group</th><td>0.00381</td><td>0.00629</td><td>0.0058</td></tr><tr><th scope="row">Adversarial masks, per input</th><td>0.00603</td><td>0.00747</td><td>0.00707</td></tr><tr><th scope="row">Uniform random masks</th><td>0.331</td><td>0.353</td><td class="muted">same as Δ removed</td></tr><tr><th scope="row">All components off</th><td>1</td><td>1.04</td><td class="muted">same as Δ removed</td></tr></table></div>
+    <p class="sub">The upstream default draws the delta mask uniformly from [0, 1] under stochastic masking and gives it
+    to the adversary under adversarial masking; in the fixed-mask rows upstream evaluates without the delta.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Random rank-1 baseline</h2>
+  <div class="card">
+    <p class="sub">A Gaussian matrix of the same shape is rescaled to ‖W‖<sub>F</sub>; its top K singular terms replace
+    the trained components, with causal importance 0 throughout, and Δ<sub>rand</sub> = W − Rand(1…K).
+    Mean across 1 seed of the stochastic recipe, 10,000 steps (the random matrix is drawn afresh for each seed's W).</p>
+    <div class="chartwrap"><svg viewBox="0 0 760 344" role="img" aria-labelledby="g2t" class="chart"><title id="g2t">Random rank-1 baseline as a function of K</title><line class="base" x1="52" x2="520" y1="300.0" y2="300.0"/><text class="tick" x="44" y="304.0" text-anchor="end">0</text><line class="grid" x1="52" x2="520" y1="222.8" y2="222.8"/><text class="tick" x="44" y="226.8" text-anchor="end">0.5</text><line class="grid" x1="52" x2="520" y1="145.6" y2="145.6"/><text class="tick" x="44" y="149.6" text-anchor="end">1</text><line class="grid" x1="52" x2="520" y1="68.3" y2="68.3"/><text class="tick" x="44" y="72.3" text-anchor="end">1.5</text><text class="tick" x="52.0" y="318" text-anchor="middle">0</text><text class="tick" x="145.6" y="318" text-anchor="middle">100</text><text class="tick" x="239.2" y="318" text-anchor="middle">200</text><text class="tick" x="332.8" y="318" text-anchor="middle">300</text><text class="tick" x="426.4" y="318" text-anchor="middle">400</text><text class="tick" x="520.0" y="318" text-anchor="middle">500</text><text class="axis" x="286" y="338" text-anchor="middle">K, number of random rank-1 terms</text><line class="ref" x1="52" x2="520" y1="145.6" y2="145.6"/><text class="note" x="516" y="161.6" text-anchor="end">output of zero: 1</text><polyline class="s1 line" points="52.9,144.8 61.4,138.6 98.8,116.2 145.6,95.6 239.2,69.9 332.8,57.1 426.4,52.7 520.0,52.3"/><circle class="ring s1" cx="52.9" cy="144.8" r="5"/><circle class="hit" cx="52.9" cy="144.8" r="12" tabindex="0" data-tip="Random components alone · K = 1: 1"/><circle class="ring s1" cx="61.4" cy="138.6" r="5"/><circle class="hit" cx="61.4" cy="138.6" r="12" tabindex="0" data-tip="Random components alone · K = 10: 1.05"/><circle class="ring s1" cx="98.8" cy="116.2" r="5"/><circle class="hit" cx="98.8" cy="116.2" r="12" tabindex="0" data-tip="Random components alone · K = 50: 1.19"/><circle class="ring s1" cx="145.6" cy="95.6" r="5"/><circle class="hit" cx="145.6" cy="95.6" r="12" tabindex="0" data-tip="Random components alone · K = 100: 1.32"/><circle class="ring s1" cx="239.2" cy="69.9" r="5"/><circle class="hit" cx="239.2" cy="69.9" r="12" tabindex="0" data-tip="Random components alone · K = 200: 1.49"/><circle class="ring s1" cx="332.8" cy="57.1" r="5"/><circle class="hit" cx="332.8" cy="57.1" r="12" tabindex="0" data-tip="Random components alone · K = 300: 1.57"/><circle class="ring s1" cx="426.4" cy="52.7" r="5"/><circle class="hit" cx="426.4" cy="52.7" r="12" tabindex="0" data-tip="Random components alone · K = 400: 1.6"/><circle class="ring s1" cx="520.0" cy="52.3" r="5"/><circle class="hit" cx="520.0" cy="52.3" r="12" tabindex="0" data-tip="Random components alone · K = 500: 1.6"/><text class="endlabel" x="532.0" y="56.3">Random components alone: 1.6</text><polyline class="s2 line" points="52.9,299.2 61.4,293.2 98.8,270.6 145.6,249.9 239.2,224.2 332.8,211.9 426.4,207.5 520.0,206.9"/><circle class="ring s2" cx="52.9" cy="299.2" r="5"/><circle class="hit" cx="52.9" cy="299.2" r="12" tabindex="0" data-tip="Δ_rand alone · K = 1: 0.00502"/><circle class="ring s2" cx="61.4" cy="293.2" r="5"/><circle class="hit" cx="61.4" cy="293.2" r="12" tabindex="0" data-tip="Δ_rand alone · K = 10: 0.0443"/><circle class="ring s2" cx="98.8" cy="270.6" r="5"/><circle class="hit" cx="98.8" cy="270.6" r="12" tabindex="0" data-tip="Δ_rand alone · K = 50: 0.19"/><circle class="ring s2" cx="145.6" cy="249.9" r="5"/><circle class="hit" cx="145.6" cy="249.9" r="12" tabindex="0" data-tip="Δ_rand alone · K = 100: 0.324"/><circle class="ring s2" cx="239.2" cy="224.2" r="5"/><circle class="hit" cx="239.2" cy="224.2" r="12" tabindex="0" data-tip="Δ_rand alone · K = 200: 0.49"/><circle class="ring s2" cx="332.8" cy="211.9" r="5"/><circle class="hit" cx="332.8" cy="211.9" r="12" tabindex="0" data-tip="Δ_rand alone · K = 300: 0.57"/><circle class="ring s2" cx="426.4" cy="207.5" r="5"/><circle class="hit" cx="426.4" cy="207.5" r="12" tabindex="0" data-tip="Δ_rand alone · K = 400: 0.599"/><circle class="ring s2" cx="520.0" cy="206.9" r="5"/><circle class="hit" cx="520.0" cy="206.9" r="12" tabindex="0" data-tip="Δ_rand alone · K = 500: 0.603"/><text class="endlabel" x="532.0" y="210.9">Δ_rand alone: 0.603</text><polyline class="s3 line" points="52.9,299.7 61.4,297.7 98.8,290.2 145.6,283.3 239.2,274.7 332.8,270.7 426.4,269.2 520.0,269.0"/><circle class="ring s3" cx="52.9" cy="299.7" r="5"/><circle class="hit" cx="52.9" cy="299.7" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 1: 0.00167"/><circle class="ring s3" cx="61.4" cy="297.7" r="5"/><circle class="hit" cx="61.4" cy="297.7" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 10: 0.0149"/><circle class="ring s3" cx="98.8" cy="290.2" r="5"/><circle class="hit" cx="98.8" cy="290.2" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 50: 0.0635"/><circle class="ring s3" cx="145.6" cy="283.3" r="5"/><circle class="hit" cx="145.6" cy="283.3" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 100: 0.108"/><circle class="ring s3" cx="239.2" cy="274.7" r="5"/><circle class="hit" cx="239.2" cy="274.7" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 200: 0.164"/><circle class="ring s3" cx="332.8" cy="270.7" r="5"/><circle class="hit" cx="332.8" cy="270.7" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 300: 0.19"/><circle class="ring s3" cx="426.4" cy="269.2" r="5"/><circle class="hit" cx="426.4" cy="269.2" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 400: 0.2"/><circle class="ring s3" cx="520.0" cy="269.0" r="5"/><circle class="hit" cx="520.0" cy="269.0" r="12" tabindex="0" data-tip="Stochastic masks, Δ_rand present · K = 500: 0.201"/><text class="endlabel" x="532.0" y="273.0">Stochastic masks, Δ_rand present: 0.201</text></svg></div>
+    <div class="scroll"><table><tr><th>K</th><th>Random components alone: ‖Rand(1…K)X − WX‖² / ‖WX‖²</th><th>Δ<sub>rand</sub> alone: ‖Δ<sub>rand</sub>X − WX‖² / ‖WX‖²</th><th>Cross term</th><th>Stochastic masks, Δ<sub>rand</sub> removed</th><th>Stochastic masks, Δ<sub>rand</sub> present</th><th>Adversarial masks, Δ<sub>rand</sub> removed</th></tr><tr><th scope="row">1</th><td>1</td><td>0.00502</td><td>−0.00997</td><td>1</td><td>0.00167</td><td>1</td></tr><tr><th scope="row">10</th><td>1.05</td><td>0.0443</td><td>−0.0895</td><td>1.02</td><td>0.0149</td><td>1.05</td></tr><tr><th scope="row">50</th><td>1.19</td><td>0.19</td><td>−0.381</td><td>1.06</td><td>0.0635</td><td>1.19</td></tr><tr><th scope="row">100</th><td>1.32</td><td>0.324</td><td>−0.648</td><td>1.11</td><td>0.108</td><td>1.32</td></tr><tr><th scope="row">200</th><td>1.49</td><td>0.49</td><td>−0.981</td><td>1.16</td><td>0.164</td><td>1.48</td></tr><tr><th scope="row">300</th><td>1.57</td><td>0.57</td><td>−1.14</td><td>1.19</td><td>0.19</td><td>1.56</td></tr><tr><th scope="row">400</th><td>1.6</td><td>0.599</td><td>−1.2</td><td>1.2</td><td>0.2</td><td>1.59</td></tr><tr><th scope="row">500</th><td>1.6</td><td>0.603</td><td>−1.21</td><td>1.2</td><td>0.201</td><td>1.59</td></tr></table></div>
+  </div>
+</section>
+
+<section>
+  <h2>Every run</h2>
+  <div class="card">
+    <p class="sub">The last four columns are relative squared errors with adversarial masks shared across the group.</p>
+    <div class="scroll"><table><tr><th>Run</th><th>Alive / true</th><th>Matched cosine (mean)</th><th>‖Δ‖²<sub>F</sub> / ‖W‖²<sub>F</sub></th><th>E<sub>comp</sub></th><th>E<sub>Δ</sub></th><th>Cross term</th><th>Stochastic, Δ removed</th><th>Stochastic, Δ present</th><th>Adversarial, Δ removed</th><th>Adversarial, Δ present</th></tr><tr><th scope="row">stochastic recipe, 10,000 steps, seed 0</th><td>300 / 300</td><td>0.9890</td><td>0.0254</td><td>7.28 × 10<sup>−4</sup></td><td>1.04</td><td>−0.0457</td><td>0.00149</td><td>0.00188</td><td>0.00381</td><td>0.00629</td></tr></table></div>
+  </div>
+  
+</section>
+
+<section>
+  <h2>Training curves</h2>
+  <div class="card">
+    <p class="sub">Evaluation batches every 500 steps. A component counts as active on an input when its causal
+    importance exceeds 0.1. One line per run; the dot marks the final evaluation.</p>
+    <ul class="legend"><li><span class="sw s1"></span>stochastic recipe, 10,000 steps</li></ul>
+    <div class="pair">
+      <div><h3>Components active per input</h3><svg viewBox="0 0 372 262" role="img" aria-labelledby="g3t" class="chart small"><title id="g3t">Components active per input during training</title><line class="base" x1="56" x2="348" y1="220.0" y2="220.0"/><text class="tick" x="48" y="224.0" text-anchor="end">0</text><line class="grid" x1="56" x2="348" y1="152.0" y2="152.0"/><text class="tick" x="48" y="156.0" text-anchor="end">10</text><line class="grid" x1="56" x2="348" y1="84.0" y2="84.0"/><text class="tick" x="48" y="88.0" text-anchor="end">20</text><line class="grid" x1="56" x2="348" y1="16.0" y2="16.0"/><text class="tick" x="48" y="20.0" text-anchor="end">30</text><text class="tick" x="56.0" y="238" text-anchor="middle">0</text><text class="tick" x="202.0" y="238" text-anchor="middle">5,000</text><text class="tick" x="348.0" y="238" text-anchor="middle">10,000</text><text class="axis" x="202" y="258" text-anchor="middle">training step</text><line class="ref" x1="56" x2="348" y1="179.2" y2="179.2"/><text class="note" x="344" y="173.2" text-anchor="end">true mean: 6</text><polyline class="s1 line thin" points="56.0,121.3 70.6,40.5 85.2,159.5 99.8,173.1 114.4,179.1 129.0,180.5 143.6,180.6 158.2,180.1 172.8,180.5 187.4,180.2 202.0,180.8 216.6,180.4 231.2,180.1 245.8,180.3 260.4,180.2 275.0,180.5 289.6,180.4 304.2,180.5 318.8,179.9 333.4,180.3 348.0,180.2"/><circle class="ring s1" cx="348.0" cy="180.2" r="5"/><circle class="hit" cx="348.0" cy="180.2" r="12" tabindex="0" data-tip="stochastic recipe, 10,000 steps, seed 0: final value 5.86"/></svg></div>
+      <div><h3>Stochastic reconstruction loss (logarithmic)</h3><svg viewBox="0 0 372 262" role="img" aria-labelledby="g4t" class="chart small"><title id="g4t">Stochastic reconstruction loss during training</title><line class="base" x1="56" x2="348" y1="220.0" y2="220.0"/><text class="tick" x="48" y="224.0" text-anchor="end">1e-6</text><line class="grid" x1="56" x2="348" y1="169.0" y2="169.0"/><text class="tick" x="48" y="173.0" text-anchor="end">1e-5</text><line class="grid" x1="56" x2="348" y1="118.0" y2="118.0"/><text class="tick" x="48" y="122.0" text-anchor="end">1e-4</text><line class="grid" x1="56" x2="348" y1="67.0" y2="67.0"/><text class="tick" x="48" y="71.0" text-anchor="end">1e-3</text><line class="grid" x1="56" x2="348" y1="16.0" y2="16.0"/><text class="tick" x="48" y="20.0" text-anchor="end">1e-2</text><text class="tick" x="56.0" y="238" text-anchor="middle">0</text><text class="tick" x="202.0" y="238" text-anchor="middle">5,000</text><text class="tick" x="348.0" y="238" text-anchor="middle">10,000</text><text class="axis" x="202" y="258" text-anchor="middle">training step</text><polyline class="s1 line thin" points="56.0,61.6 70.6,130.9 85.2,166.5 99.8,175.5 114.4,180.5 129.0,180.9 143.6,180.4 158.2,179.2 172.8,179.4 187.4,178.4 202.0,178.7 216.6,178.3 231.2,178.5 245.8,178.3 260.4,178.2 275.0,179.0 289.6,178.8 304.2,178.7 318.8,178.6 333.4,179.5 348.0,179.0"/><circle class="ring s1" cx="348.0" cy="179.0" r="5"/><circle class="hit" cx="348.0" cy="179.0" r="12" tabindex="0" data-tip="stochastic recipe, 10,000 steps, seed 0: final value 6.37 × 10^-6"/></svg></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Definitions</h2>
+  <dl>
+    <dt>E_comp</dt><dd>‖Σ A<sub>c</sub>B<sub>c</sub>X − WX‖²<sub>F</sub> / ‖WX‖²<sub>F</sub>: what the components alone miss. Since W = Σ A<sub>c</sub>B<sub>c</sub> + Δ, this equals ‖ΔX‖² / ‖WX‖².</dd>
+    <dt>E_Δ</dt><dd>‖ΔX − WX‖²<sub>F</sub> / ‖WX‖²<sub>F</sub>: what the delta alone misses; equal to ‖Σ A<sub>c</sub>B<sub>c</sub>X‖² / ‖WX‖².</dd>
+    <dt>cross term</dt><dd>2⟨Σ A<sub>c</sub>B<sub>c</sub>X, ΔX⟩ / ‖WX‖². E<sub>comp</sub> + E<sub>Δ</sub> + cross term = 1 exactly; the two leakages sum to 1 only when the cross term vanishes.</dd>
+    <dt>Δ removed</dt><dd>The delta is dropped from the forward pass (mask 0).</dd>
+    <dt>Δ present</dt><dd>The delta is always added in full (mask 1), which is causal importance 1.</dd>
+    <dt>toy target</dt><dd>W = Σ<sub>i≤300</sub> u<sub>i</sub>v<sub>i</sub><sup>T</sup> with orthonormal v<sub>i</sub> and unit Gaussian u<sub>i</sub>; C = 500 components, batch 1,024, sparsity coefficient 1e-05.</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>Limits of this report</h2>
+  <ul class="plain">
+    <li>The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer language model
+    (run <code>s-55ea3f9b</code>) have not been run; nothing here is evidence about that model.</li>
+    <li>The adversarial recipe trains with a one-step adversary, because the reference code restricts the paper's
+    persistent adversary to language-model tasks.</li>
+    <li>The toy uses batch 1,024 and not the 4,096 first planned, for training speed on four processor cores.</li>
+    <li>Interim state: seeds 1 and 2 of the stochastic recipe, the 20,000-step convergence check and the adversarial recipe are still training; the report is regenerated when they finish.</li>
+  </ul>
+</section>
+
+<footer>Generated by <code>delta_leakage.html_report</code> from the <code>results.json</code> and
+<code>metrics.jsonl</code> of 1 run; reference code
+<code>goodfire-ai/param-decomp</code> at tag <code>vpd-paper</code>.</footer>
+</main>
+<div id="tip" role="status"></div>
+<script>
+const tip=document.getElementById('tip');
+function show(el){tip.textContent=el.dataset.tip;tip.style.opacity=1;const r=el.getBoundingClientRect();
+  const w=tip.offsetWidth,h=tip.offsetHeight;let x=r.left+r.width/2-w/2,y=r.top-h-6;
+  x=Math.max(8,Math.min(x,innerWidth-w-8));if(y<8)y=r.bottom+6;tip.style.left=x+'px';tip.style.top=y+'px';}
+function hide(){tip.style.opacity=0;}
+document.querySelectorAll('[data-tip]').forEach(el=>{el.addEventListener('pointerenter',()=>show(el));
+  el.addEventListener('pointerleave',hide);el.addEventListener('focus',()=>show(el));el.addEventListener('blur',hide);});
+addEventListener('scroll',hide,{passive:true});
+</script>
+</body>
+</html>
