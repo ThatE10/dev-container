@@ -201,29 +201,54 @@ def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: 
 
 
 @torch.no_grad()
-def cross_entropy(model: ComponentModel, prepare: me.PrepareFn, batches: list[Tensor], names: list[str] | None,
-                  weight_deltas: dict[str, Tensor] | None, ci_masks: bool = False,
-                  fixed: dict[str, Tensor] | None = None) -> dict[str, float]:  # fmt: skip
+def losses(model: ComponentModel, prepare: me.PrepareFn, batches: list[Tensor], names: list[str],
+           variants: dict[str, dict[str, Any]], log=print) -> dict[str, dict[str, Any]]:  # fmt: skip
     """Cross-entropy and KL to the target with the components of ``names`` in place of their
-    matrices (delta removed; all masks 1, the causal-importance masks with ``ci_masks``, or one
-    fixed 0/1 mask per module with ``fixed``); ``names=None`` gives the unmodified model."""
-    ce = kl = n = 0.0
-    for mb in batches:
+    matrices, delta removed, for several variants in one pass over the batches (one target
+    forward and one causal-importance forward per batch).
+
+    A variant is ``{"masks": "ones" | "ci" | {module: 0/1 vector}, "factors": None | {...}}``;
+    ``factors`` are given components (see ``given_components``), used with all masks 1.
+    ``"target"`` in the result is the unmodified model."""
+    acc = {label: [0.0, 0.0] for label in ["target", *variants]}
+    ranks: dict[str, dict[str, int]] = {}
+    tokens = 0
+    t0 = time.time()
+    for i, mb in enumerate(batches):
         p = prepare(mb)
-        if names is None:
-            out = p.target_out
-        else:
-            masks = {k: p.ci[k] if ci_masks else torch.ones_like(p.ci[k]) for k in names}
-            if fixed is not None:
-                masks = {k: fixed[k].to(p.ci[k]).expand_as(p.ci[k]) for k in names}
-            out = model(p.batch, mask_infos=me.fixed_mask_infos(masks, {k: weight_deltas[k] for k in names}, "zero"))
-        sc = me.lm_score(out, p.target_out, p.batch)
-        ce, kl, n = ce + sc["ce"][0], kl + sc["kl"][0], n + sc["ce"][1]
-    return {"ce": ce / n, "kl": kl / n, "tokens": n}
+        sc = me.lm_score(p.target_out, p.target_out, p.batch)
+        acc["target"][0] += sc["ce"][0]
+        acc["target"][1] += sc["kl"][0]
+        tokens += sc["ce"][1]
+        for label, var in variants.items():
+            kind = var["masks"]
+            if isinstance(kind, dict):
+                masks = {k: kind[k].to(p.ci[k]).expand_as(p.ci[k]) for k in names}
+            else:
+                masks = {k: p.ci[k] if kind == "ci" else torch.ones_like(p.ci[k]) for k in names}
+            infos = me.fixed_mask_infos(masks, {}, "zero")
+            if var.get("factors") is None:
+                out = model(p.batch, mask_infos=infos)
+            else:
+                with given_components(model, var["factors"]) as used:
+                    out = model(p.batch, mask_infos=infos)
+                ranks[label] = dict(used)
+            sc = me.lm_score(out, p.target_out, p.batch)
+            acc[label][0] += sc["ce"][0]
+            acc[label][1] += sc["kl"][0]
+        if i == 0 or (i + 1) % 6 == 0:
+            log(f"[loss] batch {i + 1}/{len(batches)}, {time.time() - t0:.0f}s")
+    out_: dict[str, dict[str, Any]] = {}
+    for label, (ce, kl) in acc.items():
+        out_[label] = {"ce": ce / tokens, "kl": kl / tokens, "tokens": tokens}
+        if label in ranks:
+            out_[label]["ranks"] = ranks[label]
+    return out_
 
 
 def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list[Tensor], names: list[str],
-            alive_threshold: float, log=print) -> dict[str, Any]:  # fmt: skip
+            alive_threshold: float, log=None) -> dict[str, Any]:  # fmt: skip
+    log = log or (lambda m: print(m, flush=True))
     prepare = me.make_prepare(model, sampling)
     g_fit, g_eval = Grams(names), Grams(names)
     fired = {n: torch.zeros(model.module_to_c[n], dtype=torch.bool) for n in names}
@@ -231,8 +256,9 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
     masked = MaskedLeakage(names, alive_threshold)
     t0 = time.time()
     with torch.no_grad():
-        for mb in fit:
-            g_fit.update(prepare(mb).inputs)
+        for mb in fit:  # the target forward alone: the closed form needs no causal importances
+            g_fit.update(model(mb, cache_type="input").cache)
+        log(f"[grams] fit pass done, {time.time() - t0:.0f}s")
         for mb in evals:
             p = prepare(mb)
             g_eval.update(p.inputs)
@@ -243,7 +269,6 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
                 peak[n] = torch.maximum(peak[n], flat.max(0).values.float().cpu())
     log(f"[grams] {g_fit.n} fit positions, {g_eval.n} evaluation positions, {time.time() - t0:.0f}s")
 
-    weight_deltas = {k: v.detach() for k, v in model.calc_weight_deltas().items()}
     out: dict[str, Any] = {"matrices": {}, "fit_positions": g_fit.n, "eval_positions": g_eval.n}
     factors_match: dict[str, tuple[Tensor, Tensor]] = {}
     factors_budget: dict[str, tuple[Tensor, Tensor]] = {}
@@ -274,17 +299,15 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
             f"components alone have {v['E_comp_alive_only_eval']:.4g}")  # fmt: skip
 
     # ---- the model's loss with the chosen matrices replaced (delta removed) ----
-    loss: dict[str, Any] = {"target": cross_entropy(model, prepare, evals, None, None)}
-    loss["vpd_components"] = cross_entropy(model, prepare, evals, names, weight_deltas)
-    loss["vpd_components_ci_masks"] = cross_entropy(model, prepare, evals, names, weight_deltas, ci_masks=True)
-    loss["vpd_alive_components"] = cross_entropy(model, prepare, evals, names, weight_deltas,
-                                                 fixed={n: fired[n].float() for n in names})  # fmt: skip
-    for label, factors in (("closed_form_at_rank_matching_vpd_leakage", factors_match),
-                           ("closed_form_at_alive_budget", factors_budget),
-                           ("closed_form_at_rank_matching_vpd_ci_masked_leakage", factors_ci)):  # fmt: skip
-        with given_components(model, factors) as used:
-            wd = {k: v.detach() for k, v in model.calc_weight_deltas().items()}
-            loss[label] = {**cross_entropy(model, prepare, evals, names, wd), "ranks": used}
+    variants: dict[str, dict[str, Any]] = {
+        "vpd_components": {"masks": "ones"},
+        "vpd_components_ci_masks": {"masks": "ci"},
+        "vpd_alive_components": {"masks": {n: fired[n].float() for n in names}},
+        "closed_form_at_rank_matching_vpd_leakage": {"masks": "ones", "factors": factors_match},
+        "closed_form_at_alive_budget": {"masks": "ones", "factors": factors_budget},
+        "closed_form_at_rank_matching_vpd_ci_masked_leakage": {"masks": "ones", "factors": factors_ci},
+    }
+    loss = losses(model, prepare, evals, names, variants, log)
     out["loss_with_matrices_replaced"] = loss
     log(f"[loss] {json.dumps({k: round(v['ce'], 5) for k, v in loss.items()})}")
 
