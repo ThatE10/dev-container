@@ -1,0 +1,242 @@
+[runpod] pod name   : job-delta-leakage-all--dl1797357258
+[runpod] compute    : cpu3c 16 vCPU / 32 GB RAM, 40 GB disk, secure cloud, $0.480/h (at most $0.96 to the deadline)
+[runpod] image      : python:3.13
+[runpod] deadline   : 1797357258 = 2026-12-15 17:54:18 UTC (7200s); in-pod timeout 120s before it, self-delete grace 60s
+[runpod] secrets    : github_token (by reference)
+[runpod] placement  : CA-MTL-1, CA-MTL-3, CA-MTL-4, US-CA-2, US-CO-1, US-GA-2, US-IL-1, US-KS-2, US-MD-1, US-MO-1, US-MO-2, US-NC-1, US-NC-2, US-NC-3, US-NE-1, US-PA-1, US-TX-3, US-TX-4, US-WA-1, US-WA-2
+[runpod] created pod yf3z9wpwyinsep in data center US-CA-2 (1.6s; RunPod quotes $0.480/h)
+[runpod] waiting for the job (Ctrl-C detaches; the job keeps going to its deadline)
+[runpod] container up 33s after create
+[runpod] first log output 33s after create
+[job] pod yf3z9wpwyinsep: deadline 1797357258 (unix UTC); the job gets 7057s
+[repo] cloned ThatE10/dev-container@7b198044b7db02f5c5082a534baa4c3dc0d166d5 -> /root/workspace/code (7b19804)
+[batch] running in /root/workspace/code
+[job 15:54:43] fetched s-55ea3f9b/final_config.yaml (3087 bytes) from api.wandb.ai/files/goodfire/spd
+[job 15:55:25] fetched s-55ea3f9b/model_400000.pth (2908595703 bytes) from api.wandb.ai/files/goodfire/spd
+[job 15:55:25] fetched t-9d2b8f02/model_config.yaml (323 bytes) from api.wandb.ai/files/goodfire/spd
+[job 15:55:30] fetched t-9d2b8f02/model_step_99999.pt (267736421 bytes) from api.wandb.ai/files/goodfire/spd
+/root/delta-leakage-job/data:
+total 190704
+-rw-r--r-- 1 root root 195278139 Dec 15 15:55 val-00000-of-00012.parquet
+
+/root/delta-leakage-job/decomp:
+total 2840432
+-rw-r--r-- 1 root root       3087 Dec 15 15:54 final_config.yaml
+-rw-r--r-- 1 root root 2908595703 Dec 15 15:55 model_400000.pth
+
+/root/delta-leakage-job/target:
+total 261468
+-rw-r--r-- 1 root root       323 Dec 15 15:55 model_config.yaml
+-rw-r--r-- 1 root root 267736421 Dec 15 15:55 model_step_99999.pt
+[job 15:55:32] final_config.yaml of the decomposition run:
+wandb_project: spd
+wandb_run_name: null
+wandb_run_name_prefix: ''
+seed: 0
+autocast_bf16: true
+n_mask_samples: 1
+ci_config:
+  mode: global
+  fn_type: global_shared_transformer
+  hidden_dims: null
+  reader_hidden_dims: null
+  d_resid_ci_fn: null
+  block_groups: null
+  transition_attn_config: null
+  transition_hidden_dim: null
+  simple_transformer_ci_cfg:
+    d_model: 2048
+    n_blocks: 8
+    mlp_hidden_dim:
+    - 8192
+    attn_config:
+      n_heads: 16
+      max_len: 512
+      rope_base: 10000.0
+sampling: continuous
+sigmoid_type: leaky_hard
+module_info:
+- module_pattern: h.*.mlp.c_fc
+  C: 3072
+- module_pattern: h.*.mlp.down_proj
+  C: 3584
+- module_pattern: h.*.attn.q_proj
+  C: 512
+- module_pattern: h.*.attn.k_proj
+  C: 512
+- module_pattern: h.*.attn.v_proj
+  C: 1024
+- module_pattern: h.*.attn.o_proj
+  C: 1024
+identity_module_info: null
+init_spd_checkpoint: null
+use_delta_component: true
+loss_metric_configs:
+- coeff: 0.0002
+  classname: ImportanceMinimalityLoss
+  pnorm: 2.0
+  beta: 0.5
+  p_anneal_start_frac: 0.0
+  p_anneal_final_p: 0.4
+  p_anneal_end_frac: 1.0
+  eps: 1.0e-12
+- coeff: 0.5
+  classname: StochasticReconSubsetLoss
+  routing:
+    type: uniform_k_subset
+- coeff: 0.5
+  optimizer:
+    type: adam
+    beta1: 0.5
+    beta2: 0.99
+    eps: 1.0e-08
+    lr_schedule:
+      start_val: 0.01
+      warmup_pct: 0.025
+      final_val_frac: 1.0
+      fn_type: constant
+  scope:
+    type: per_batch_per_position
+  use_sigmoid_parameterization: false
+  n_warmup_steps: 2
+  classname: PersistentPGDReconLoss
+- coeff: 10000000.0
+  classname: FaithfulnessLoss
+output_loss_type: kl
+lr_schedule:
+  start_val: 5.0e-05
+  warmup_pct: 0.0
+  final_val_frac: 0.1
+  fn_type: cosine
+steps: 400000
+batch_size: 64
+grad_clip_norm_components: 0.01
+grad_clip_norm_ci_fns: null
+faithfulness_warmup_steps: 400
+faithfulness_warmup_lr: 0.001
+faithfulness_warmup_weight_decay: 0.0
+train_log_freq: 200
+eval_freq: 1000
+eval_batch_size: 128
+slow_eval_freq: 10000
+n_eval_steps: 1
+slow_eval_on_first_step: true
+save_freq: null
+eval_metric_configs:
+- classname: CIHistograms
+  n_batches_accum: 1
+- classname: ComponentActivationDensity
+- classname: CI_L0
+  groups:
+    layer_0:
+    - h.0.*
+    layer_1:
+    - h.1.*
+    layer_2:
+    - h.2.*
+    layer_3:
+    - h.3.*
+    total:
+    - '*'
+- classname: CEandKLLosses
+  rounding_threshold: 0.0
+- classname: CIMeanPerComponent
+- coeff: null
+  classname: StochasticHiddenActsReconLoss
+- classname: CIHiddenActsReconLoss
+- coeff: null
+  init: random
+  step_size: 0.1
+  n_steps: 20
+  mask_scope: shared_across_batch
+  classname: PGDReconLoss
+ci_alive_threshold: 0.0
+pretrained_model_class: spd.pretrain.models.llama_simple_mlp.LlamaSimpleMLP
+pretrained_model_path: null
+pretrained_model_name: goodfire/spd/runs/t-9d2b8f02
+pretrained_model_output_attr: idx_0
+tokenizer_name: EleutherAI/gpt-neox-20b
+task_config:
+  task_name: lm
+  max_seq_len: 512
+  buffer_size: 1000
+  dataset_name: danbraunai/pile-uncopyrighted-tok-shuffled
+  column_name: input_ids
+  train_data_split: train
+  eval_data_split: val
+  shuffle_each_epoch: true
+  is_tokenized: true
+  streaming: true
+[job 15:55:32] model_config.yaml of the target run:
+attn_bias: false
+block_size: 512
+flash_attention: false
+mlp_bias: false
+model_type: LlamaSimpleMLP
+n_ctx: 512
+n_embd: 768
+n_head: 6
+n_intermediate: 3072
+n_key_value_heads: 6
+n_layer: 4
+rms_norm_eps: 1.0e-06
+rotary_adjacent_pairs: false
+rotary_base: 10000
+rotary_dim: 128
+use_grouped_query_attention: true
+vocab_size: 50277
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+[upstream] 74146b555f3eb3cd2bc639c3789fd3b7a099094a Sat May 16 12:51:59 2026 +0100
+[env] torch 2.8.0+cu128 cuda False threads 16
+[job 15:56:05] comparison on layers: all
+Migrating top-level lr_schedule/grad_clip_norm_* to components_optimizer/ci_fn_optimizer
+Renaming init_spd_checkpoint to init_pd_checkpoint
+output_loss_type is deprecated, but has value: kl. Removing from config.
+Migrating pretrained_model_output_attr='idx_0' to output_extract
+[load] {"decomposition_checkpoint": {"path": "/root/delta-leakage-job/decomp/model_400000.pth", "sha256": "fdd794abda8ca79e98f4644590c0c6e696261d9b84b34c8e83f94a2cc3607a93", "bytes": 2908595703}, "target_weights": {"path": "/root/delta-leakage-job/target/model_step_99999.pt", "sha256": "650f2eb603fe9fe649671c0c89b86746655bc49c96aa1ad00fbb4c1bf3c6c3b6", "bytes": 267736421}, "target_parameters": 66931200}
+[modules] all: ['h.0.mlp.c_fc', 'h.1.mlp.c_fc', 'h.2.mlp.c_fc', 'h.3.mlp.c_fc', 'h.0.mlp.down_proj', 'h.1.mlp.down_proj', 'h.2.mlp.down_proj', 'h.3.mlp.down_proj', 'h.0.attn.q_proj', 'h.1.attn.q_proj', 'h.2.attn.q_proj', 'h.3.attn.q_proj', 'h.0.attn.k_proj', 'h.1.attn.k_proj', 'h.2.attn.k_proj', 'h.3.attn.k_proj', 'h.0.attn.v_proj', 'h.1.attn.v_proj', 'h.2.attn.v_proj', 'h.3.attn.v_proj', 'h.0.attn.o_proj', 'h.1.attn.o_proj', 'h.2.attn.o_proj', 'h.3.attn.o_proj']
+[modules] chosen: ['h.0.mlp.c_fc', 'h.1.mlp.c_fc', 'h.2.mlp.c_fc', 'h.3.mlp.c_fc', 'h.0.mlp.down_proj', 'h.1.mlp.down_proj', 'h.2.mlp.down_proj', 'h.3.mlp.down_proj', 'h.0.attn.q_proj', 'h.1.attn.q_proj', 'h.2.attn.q_proj', 'h.3.attn.q_proj', 'h.0.attn.k_proj', 'h.1.attn.k_proj', 'h.2.attn.k_proj', 'h.3.attn.k_proj', 'h.0.attn.v_proj', 'h.1.attn.v_proj', 'h.2.attn.v_proj', 'h.3.attn.v_proj', 'h.0.attn.o_proj', 'h.1.attn.o_proj', 'h.2.attn.o_proj', 'h.3.attn.o_proj']
+[grams] fit pass done, 130s
+[grams] 98304 fit positions, 98304 evaluation positions, 634s
+[matrix] h.0.mlp.c_fc: VPD E_comp all on 3.74e-07 (alive 2437/3072, sum rank 768/768), causal-importance masks 0.7265 at 18.1 components per position; closed form reaches the first at rank 768, the second at rank 1, and has 0 at rank 768, where the alive VPD components alone have 0.02466
+[matrix] h.1.mlp.c_fc: VPD E_comp all on 5.549e-08 (alive 1723/3072, sum rank 768/768), causal-importance masks 0.6386 at 4.2 components per position; closed form reaches the first at rank 768, the second at rank 1, and has 0 at rank 768, where the alive VPD components alone have 0.03497
+[matrix] h.2.mlp.c_fc: VPD E_comp all on 1.402e-07 (alive 1876/3072, sum rank 768/768), causal-importance masks 0.5438 at 6.9 components per position; closed form reaches the first at rank 768, the second at rank 1, and has 0 at rank 768, where the alive VPD components alone have 0.06167
+[matrix] h.3.mlp.c_fc: VPD E_comp all on 6.943e-07 (alive 2213/3072, sum rank 768/768), causal-importance masks 0.5325 at 26.6 components per position; closed form reaches the first at rank 768, the second at rank 5, and has 1.554e-15 at rank 768, where the alive VPD components alone have 0.02606
+[matrix] h.0.mlp.down_proj: VPD E_comp all on 1.364e-05 (alive 2368/3584, sum rank 768/768), causal-importance masks 0.4443 at 19.6 components per position; closed form reaches the first at rank 767, the second at rank 23, and has 5.551e-16 at rank 768, where the alive VPD components alone have 0.03556
+[matrix] h.1.mlp.down_proj: VPD E_comp all on 5.62e-06 (alive 1819/3584, sum rank 768/768), causal-importance masks 0.1366 at 3.1 components per position; closed form reaches the first at rank 767, the second at rank 2, and has 0 at rank 768, where the alive VPD components alone have 0.03401
+[matrix] h.2.mlp.down_proj: VPD E_comp all on 1.213e-06 (alive 2064/3584, sum rank 768/768), causal-importance masks 0.8082 at 7.4 components per position; closed form reaches the first at rank 768, the second at rank 1, and has 2.22e-16 at rank 768, where the alive VPD components alone have 0.1353
+[matrix] h.3.mlp.down_proj: VPD E_comp all on 1.55e-06 (alive 2685/3584, sum rank 768/768), causal-importance masks 1.212 at 43.5 components per position; closed form reaches the first at rank 768, the second at rank 1, and has 2.331e-15 at rank 768, where the alive VPD components alone have 0.01329
+[matrix] h.0.attn.q_proj: VPD E_comp all on 0.003773 (alive 335/512, sum rank 512/768), causal-importance masks 0.7527 at 1.0 components per position; closed form reaches the first at rank 451, the second at rank 1, and has 0.0124 at rank 335, where the alive VPD components alone have 0.1333
+[matrix] h.1.attn.q_proj: VPD E_comp all on 0.00653 (alive 279/512, sum rank 512/768), causal-importance masks 0.5912 at 1.0 components per position; closed form reaches the first at rank 385, the second at rank 1, and has 0.01734 at rank 279, where the alive VPD components alone have 0.2016
+[matrix] h.2.attn.q_proj: VPD E_comp all on 0.002531 (alive 363/512, sum rank 512/768), causal-importance masks 0.6808 at 4.6 components per position; closed form reaches the first at rank 469, the second at rank 1, and has 0.00854 at rank 363, where the alive VPD components alone have 0.1052
+[matrix] h.3.attn.q_proj: VPD E_comp all on 0.005024 (alive 340/512, sum rank 512/768), causal-importance masks 0.7001 at 1.8 components per position; closed form reaches the first at rank 467, the second at rank 1, and has 0.01803 at rank 340, where the alive VPD components alone have 0.1483
+[matrix] h.0.attn.k_proj: VPD E_comp all on 0.004511 (alive 343/512, sum rank 512/768), causal-importance masks 0.6533 at 1.3 components per position; closed form reaches the first at rank 448, the second at rank 1, and has 0.0135 at rank 343, where the alive VPD components alone have 0.1319
+[matrix] h.1.attn.k_proj: VPD E_comp all on 0.002389 (alive 307/512, sum rank 512/768), causal-importance masks 0.2804 at 1.2 components per position; closed form reaches the first at rank 404, the second at rank 1, and has 0.00619 at rank 307, where the alive VPD components alone have 0.07508
+[matrix] h.2.attn.k_proj: VPD E_comp all on 0.002871 (alive 403/512, sum rank 512/768), causal-importance masks 0.6443 at 4.6 components per position; closed form reaches the first at rank 467, the second at rank 1, and has 0.006136 at rank 403, where the alive VPD components alone have 0.07503
+[matrix] h.3.attn.k_proj: VPD E_comp all on 0.004324 (alive 327/512, sum rank 512/768), causal-importance masks 0.6272 at 1.8 components per position; closed form reaches the first at rank 468, the second at rank 1, and has 0.01709 at rank 327, where the alive VPD components alone have 0.1222
+[matrix] h.0.attn.v_proj: VPD E_comp all on 2.266e-05 (alive 759/1024, sum rank 768/768), causal-importance masks 0.8331 at 1.9 components per position; closed form reaches the first at rank 733, the second at rank 2, and has 2.919e-07 at rank 759, where the alive VPD components alone have 0.1026
+[matrix] h.1.attn.v_proj: VPD E_comp all on 1.907e-05 (alive 719/1024, sum rank 768/768), causal-importance masks 0.9105 at 3.9 components per position; closed form reaches the first at rank 723, the second at rank 2, and has 2.356e-05 at rank 719, where the alive VPD components alone have 0.1451
+[matrix] h.2.attn.v_proj: VPD E_comp all on 1.278e-06 (alive 816/1024, sum rank 768/768), causal-importance masks 0.8678 at 10.0 components per position; closed form reaches the first at rank 756, the second at rank 7, and has 0 at rank 768, where the alive VPD components alone have 0.07298
+[matrix] h.3.attn.v_proj: VPD E_comp all on 1.461e-06 (alive 740/1024, sum rank 768/768), causal-importance masks 0.9086 at 6.7 components per position; closed form reaches the first at rank 755, the second at rank 6, and has 1.685e-05 at rank 740, where the alive VPD components alone have 0.1447
+[matrix] h.0.attn.o_proj: VPD E_comp all on 3.931e-06 (alive 764/1024, sum rank 768/768), causal-importance masks 0.3947 at 2.4 components per position; closed form reaches the first at rank 726, the second at rank 1, and has 3.125e-09 at rank 764, where the alive VPD components alone have 0.03471
+[matrix] h.1.attn.o_proj: VPD E_comp all on 1.001e-06 (alive 718/1024, sum rank 768/768), causal-importance masks 0.7172 at 5.5 components per position; closed form reaches the first at rank 747, the second at rank 3, and has 1.261e-05 at rank 718, where the alive VPD components alone have 0.09867
+[matrix] h.2.attn.o_proj: VPD E_comp all on 6.868e-07 (alive 873/1024, sum rank 768/768), causal-importance masks 0.5095 at 16.0 components per position; closed form reaches the first at rank 753, the second at rank 3, and has 2.554e-15 at rank 768, where the alive VPD components alone have 0.02393
+[matrix] h.3.attn.o_proj: VPD E_comp all on 2.431e-07 (alive 742/1024, sum rank 768/768), causal-importance masks 0.3409 at 11.6 components per position; closed form reaches the first at rank 756, the second at rank 2, and has 2.827e-06 at rank 742, where the alive VPD components alone have 0.03322
+[loss] batch 1/24, 76s
+[loss] batch 6/24, 397s
+[loss] batch 12/24, 917s
+[loss] batch 18/24, 1259s
+[loss] batch 24/24, 1611s
+[loss] {"target": 2.65946, "vpd_components": 2.66973, "vpd_components_ci_masks": 2.9342, "vpd_alive_components": 3.4734, "closed_form_at_rank_matching_vpd_leakage": 2.66775, "closed_form_at_alive_budget": 2.68956, "closed_form_at_rank_matching_vpd_ci_masked_leakage": 14.60033, "vpd_alive_components_threshold_0.01": 3.986, "closed_form_at_alive_budget_threshold_0.01": 3.72582}
+[verdict] {"matrices": 24, "closed_form_reaches_vpd_leakage_below_vpd_sum_rank": 18, "closed_form_lower_leakage_at_alive_budget": 12, "closed_form_lower_cross_entropy_at_alive_budget": false, "closed_form_lower_leakage_than_alive_vpd_components_at_equal_count": 24, "closed_form_lower_cross_entropy_than_alive_vpd_components_at_equal_count": true, "closed_form_reaches_vpd_ci_masked_leakage_within_alive_budget": 24, "closed_form_lower_leakage_at_components_per_position": 23, "closed_form_lower_leakage_than_alive_vpd_components_at_equal_count_threshold_0.01": 24, "closed_form_lower_cross_entropy_than_alive_vpd_components_at_equal_count_threshold_0.01": true}
+[[RESULTS-BEGIN]]
+[[RESULTS-END]]
+[job 16:35:47] done
+[batch] exit=0
+[job] JOB_EXIT_CODE=0 status=done
+[job] deleting this pod in 60s (an attached launcher deletes it sooner)
+[runpod] job finished: exit 0 (launcher exit 0)
+[runpod] pod yf3z9wpwyinsep terminated
+launcher exit 0
