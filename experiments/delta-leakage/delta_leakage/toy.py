@@ -376,11 +376,12 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         loader = DatasetGeneratedDataLoader(ds, batch_size=args.batch_size, shuffle=False)
         t0 = time.time()
         optimize(
-            target_model=target, config=config, device="cpu", train_loader=loader,
+            target_model=target, config=config, device=args.device, train_loader=loader,
             eval_loader=loader, run_batch=run_batch_passthrough,
             reconstruction_loss=recon_loss_mse, out_dir=out,
         )  # fmt: skip
         train_seconds = time.time() - t0
+        target.to("cpu")  # training may have moved it; everything below runs on the processor
 
     model = load_trained(target, config, checkpoint)
     groups = eval_groups(v_true, args.p, args.seed, args.n_groups, args.batch_size, args.input_noise)
@@ -443,6 +444,8 @@ def main() -> None:
     ap.add_argument("--n-pgd-restarts", type=int, default=3)
     ap.add_argument("--random-k", type=int, nargs="*", default=[1, 10, 50, 100, 200, 300, 400, 500])
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--device", default="cpu",
+                    help="device for training only; the trained checkpoint is always evaluated on the processor")  # fmt: skip
     args = ap.parse_args()
     res = run(args)
     print(json.dumps({"recovery": res["recovery"], "leakage": res["vpd"]["leakage"]}, indent=1))

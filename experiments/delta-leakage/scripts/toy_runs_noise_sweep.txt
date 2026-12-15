@@ -1,0 +1,54 @@
+nsweep_m0.01_c1e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-06 --matrix-noise 0.01
+nsweep_m0.1_c1e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-06 --matrix-noise 0.1
+nsweep_m0.3_c1e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-06 --matrix-noise 0.3
+nsweep_mi0.01_c1e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-06 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c1e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-06 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c1e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-06 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c3e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-06 --matrix-noise 0.01
+nsweep_m0.1_c3e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-06 --matrix-noise 0.1
+nsweep_m0.3_c3e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-06 --matrix-noise 0.3
+nsweep_mi0.01_c3e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-06 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c3e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-06 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c3e-06 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-06 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c1e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-05 --matrix-noise 0.01
+nsweep_m0.1_c1e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-05 --matrix-noise 0.1
+nsweep_m0.3_c1e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-05 --matrix-noise 0.3
+nsweep_mi0.01_c1e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-05 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c1e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-05 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c1e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-05 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c3e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-05 --matrix-noise 0.01
+nsweep_m0.1_c3e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-05 --matrix-noise 0.1
+nsweep_m0.3_c3e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-05 --matrix-noise 0.3
+nsweep_mi0.01_c3e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-05 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c3e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-05 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c3e-05 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-05 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c1e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-04 --matrix-noise 0.01
+nsweep_m0.1_c1e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-04 --matrix-noise 0.1
+nsweep_m0.3_c1e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-04 --matrix-noise 0.3
+nsweep_mi0.01_c1e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-04 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c1e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-04 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c1e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-04 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c3e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-04 --matrix-noise 0.01
+nsweep_m0.1_c3e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-04 --matrix-noise 0.1
+nsweep_m0.3_c3e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-04 --matrix-noise 0.3
+nsweep_mi0.01_c3e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-04 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c3e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-04 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c3e-04 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-04 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c1e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-03 --matrix-noise 0.01
+nsweep_m0.1_c1e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-03 --matrix-noise 0.1
+nsweep_m0.3_c1e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-03 --matrix-noise 0.3
+nsweep_mi0.01_c1e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-03 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c1e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-03 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c1e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-03 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c3e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-03 --matrix-noise 0.01
+nsweep_m0.1_c3e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-03 --matrix-noise 0.1
+nsweep_m0.3_c3e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-03 --matrix-noise 0.3
+nsweep_mi0.01_c3e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-03 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c3e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-03 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c3e-03 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 3e-03 --matrix-noise 0.3 --input-noise 0.3
+nsweep_m0.01_c1e-02 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-02 --matrix-noise 0.01
+nsweep_m0.1_c1e-02 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-02 --matrix-noise 0.1
+nsweep_m0.3_c1e-02 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-02 --matrix-noise 0.3
+nsweep_mi0.01_c1e-02 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-02 --matrix-noise 0.01 --input-noise 0.01
+nsweep_mi0.1_c1e-02 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-02 --matrix-noise 0.1 --input-noise 0.1
+nsweep_mi0.3_c1e-02 --seed 0 --recipe tms --steps 10000 --n-groups 4 --n-pgd-restarts 1 --n-stoch-samples 2 --n-random-groups 1 --random-k 300 --importance-coeff 1e-02 --matrix-noise 0.3 --input-noise 0.3
