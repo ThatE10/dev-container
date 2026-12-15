@@ -11,6 +11,8 @@
 # tagged lines (delta_leakage.collect reads them back). No secret is read or printed here.
 set -euo pipefail
 export PYTHONUNBUFFERED=1 WANDB_MODE=disabled
+# a pod reports every core of its host; linear algebra on the processor stalls when it starts a thread for each
+export OMP_NUM_THREADS=${OMP_NUM_THREADS:-8} MKL_NUM_THREADS=${MKL_NUM_THREADS:-8}
 
 ROOT=${JOB_ROOT:-/root/delta-leakage-job}
 HERE=$(cd "$(dirname "$0")/.." && pwd)          # experiments/delta-leakage

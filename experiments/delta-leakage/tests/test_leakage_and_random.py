@@ -83,3 +83,19 @@ def test_random_components_are_reproducible_and_seed_dependent():
         c = model.components["mlp"].weight.clone()
     torch.testing.assert_close(a, b, atol=0, rtol=0)
     assert not torch.allclose(a, c)
+
+
+def test_random_components_svd_cache_gives_the_same_components():
+    """A cache shared between calls with different K changes nothing."""
+    model = tiny_linear()
+    cache: dict = {}
+    with random_components(model, k=2, seed=3, svd_cache=cache):
+        first = {n: (c.V.clone(), c.U.clone()) for n, c in model.components.items()}
+    assert len(cache) == len(first)
+    with random_components(model, k=2, seed=3, svd_cache=cache):
+        again = {n: (c.V.clone(), c.U.clone()) for n, c in model.components.items()}
+    with random_components(model, k=2, seed=3):
+        plain = {n: (c.V.clone(), c.U.clone()) for n, c in model.components.items()}
+    for n in first:
+        for a, b, c in zip(first[n], again[n], plain[n], strict=True):
+            assert torch.equal(a, b) and torch.equal(a, c)

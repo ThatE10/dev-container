@@ -74,8 +74,12 @@ quantity (same random generator state, same masks, same adversarial objective).
 | `delta_leakage/srspd_closed_form.py` | closed-form sRSPD without a retained set (COALA) on the toy, same metrics |
 | `delta_leakage/layer_compare.py` | VPD components against the closed form, per matrix, on the 4-layer model |
 | `scripts/layer_compare_job.sh` | the pod job that fetches the paper run and runs `layer_compare.py` |
+| `scripts/real_eval_job.sh` | the pod job (graphics card) that fetches the paper run and runs `real_eval.py` |
+| `scripts/toy_batch_job.sh`, `scripts/toy_runs_noise_sweep.txt` | the pod job (graphics card) that trains a list of toy runs, and the 54-run sparsity sweep under noise |
+| `delta_leakage/collect.py` | writes the results a pod job printed into its log back out as files |
 | `delta_leakage/report.py` | Markdown tables from `results.json` |
-| `delta_leakage/html_report.py`, `report_extra.py`, `report_real.py` | the report page and its Markdown twin |
+| `delta_leakage/html_report.py` | the clean-toy page and its Markdown twin; the page frame shared by all pages |
+| `delta_leakage/pages.py`, `report_extra.py`, `report_real.py` | the noise page and the full-model page, with their Markdown twins |
 | `configs/pile_llama_simple_mlp-4L.yaml` | upstream's configuration of the paper run (test fixture) |
 | `results/` | result files and tables of completed runs |
 | `tests/` | unit tests (CPU, seconds) |
@@ -106,20 +110,35 @@ WANDB_MODE=disabled python -m delta_leakage.toy --out runs/toy_s0 --seed 0 --rec
 python -m delta_leakage.real_eval --decomp-dir <dir with final_config.yaml, model_400000.pth> --target-dir <dir with model_config.yaml, model_step_99999.*> --out runs/real
 ```
 
-`real_eval.py` reads local files only. Its loader (`load_decomposition`) has been run on the
-real checkpoint through `layer_compare.py`; the grid itself (stochastic and adversarial masks
-with the delta removed or present) has **not yet been run on the real checkpoint**.
+`real_eval.py` reads local files only; with `--data parquet:<file>` it reads one shard of the
+tokenised validation split in file order. Pod jobs print every finished result into the job log
+as tagged lines, and `python -m delta_leakage.collect <job log> <directory>` writes them back out.
 
-The comparison with the closed form on the 4-layer model runs on a processor pod; both runs'
-files are public and are fetched without credentials inside the pod:
+All pod jobs go through the launcher with a deadline; the two runs' files are public and are
+fetched without credentials inside the pod. Each command below prints its plan with `--dry-run`:
 
 ```bash
 python claude_code_runpod.py --repo ThatE10/dev-container --ref <commit> --hours 2 --cpu 16 --memory 32768 --disk-gb 40 --image python:3.13 --secret github_token --name delta-leakage-all --run 'LAYERS=all bash experiments/delta-leakage/scripts/layer_compare_job.sh' --dry-run
 ```
 
+```bash
+python claude_code_runpod.py --repo ThatE10/dev-container --ref <commit> --hours 2 --gpu A100-80GB --disk-gb 40 --image python:3.13 --secret github_token --name delta-leakage-real-eval --run 'bash experiments/delta-leakage/scripts/real_eval_job.sh' --dry-run
+```
+
+```bash
+python claude_code_runpod.py --repo ThatE10/dev-container --ref <commit> --hours 2 --gpu A100-80GB --disk-gb 40 --image python:3.13 --secret github_token --name delta-leakage-noise-sweep --network-volume <results volume id>:/vol/results --data-centers US-CA-2 --run 'bash experiments/delta-leakage/scripts/toy_batch_job.sh' --dry-run
+```
+
 ## Results
 
-`results/toy/REPORT.md` (and `report.html`, the same numbers with charts) is generated from the
-result files by `python -m delta_leakage.html_report`; every number in it is computed, none is
-typed. `results/real/` holds the `layer_compare.json` files of the 4-layer model with their job
-logs.
+Every number in the reports is computed from result files; none is typed. One page per
+experiment, each with a Markdown twin:
+
+| Experiment | Page | Markdown | Result files |
+| --- | --- | --- | --- |
+| Clean toy (delta grid, leakage, random baseline, recovered rank) | `results/toy/report.html` | `results/toy/REPORT.md` | `results/toy/tms_*`, `adv_*`, `sweep_*`, `explore_*`, `srspd_closed_form.json` |
+| Toy with noise (sparsity sweep of VPD in six noise conditions, closed form) | `results/toy/noise_report.html` | `results/toy/NOISE_REPORT.md` | `results/toy/nsweep_*`, `noise_m*`, `jobs/noise_sweep_job.log` |
+| Full 4-layer model (delta grid; VPD components against the closed form) | `results/real/all/report.html` | `results/real/all/REPORT.md` | `results/real/all/layer_compare.json`, `results/real/delta/` |
+
+`results/real/layer1/` holds the earlier one-layer comparison; its numbers are contained in the
+whole-model results.

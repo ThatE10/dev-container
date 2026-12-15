@@ -36,13 +36,18 @@ def capped_k(model: ComponentModel, name: str, k: int) -> int:
 
 @contextmanager
 def random_components(
-    model: ComponentModel, k: int | dict[str, int], seed: int
+    model: ComponentModel,
+    k: int | dict[str, int],
+    seed: int,
+    svd_cache: dict[tuple[int, str], tuple[Tensor, Tensor, Tensor]] | None = None,
 ) -> Iterator[dict[str, int]]:
     """Temporarily replace every module's components by ``Rand(1..K)``; restores them on exit.
 
     ``k`` is one value for every module or a value per module. Each rank-1 term is split evenly
     between the two factors (``sqrt(s_k)`` on each); the unused component slots are zero. Yields
-    the ``K`` actually used per module.
+    the ``K`` actually used per module. The Gaussian matrix of a module depends only on ``seed``
+    and the module, so a ``svd_cache`` shared between calls with different ``k`` saves the
+    decompositions.
     """
     saved = {
         name: (comp.V.detach().clone(), comp.U.detach().clone())
@@ -52,8 +57,13 @@ def random_components(
     try:
         with torch.no_grad():
             for i, (name, comp) in enumerate(model.components.items()):
-                gen = torch.Generator().manual_seed(seed * 100_003 + i)
-                u, s, vh = gaussian_svd(model.target_weight(name), gen)
+                if svd_cache is not None and (seed, name) in svd_cache:
+                    u, s, vh = svd_cache[(seed, name)]
+                else:
+                    gen = torch.Generator().manual_seed(seed * 100_003 + i)
+                    u, s, vh = gaussian_svd(model.target_weight(name), gen)
+                    if svd_cache is not None:
+                        svd_cache[(seed, name)] = (u, s, vh)
                 kk = capped_k(model, name, k[name] if isinstance(k, dict) else k)
                 root = s[:kk].sqrt()
                 v_new = torch.zeros_like(comp.V)  # (d_in, C)
