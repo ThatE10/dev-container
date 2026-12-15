@@ -1,6 +1,6 @@
 # The delta matrix in a toy parameter decomposition
 
-Status: Interim · three seeds of the stochastic recipe, one of the adversarial recipe · 15 December 2026
+Status: interim: noise runs partly finished, sparsity sweep and convergence check pending
 
 A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A_c B_c + Δ with the reference VPD code (`goodfire-ai/param-decomp`, tag `vpd-paper`). The page `report.html` beside this file shows the same numbers with charts.
 
@@ -12,13 +12,100 @@ A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A_c B_c + �
 4. Delta at causal importance 1. Holding the delta at mask 1 instead of removing it raises the error under causal-importance masks (×1.46); stochastic masks (×1.25); adversarial masks, shared across the group (×1.62); adversarial masks, per input (×1.23); uniform random masks (×1.06), and lowers it under rounded causal-importance masks (×0.39). The factor in brackets is the mean ratio of the two errors across seeds.
 5. Random baseline. For random rank-1 components taken from the SVD of a norm-matched Gaussian matrix, the same two leakage terms are K = 10: 1.05 for the random components and 0.0448 for Δ_rand; K = 300: 1.57 for the random components and 0.569 for Δ_rand; K = 500: 1.6 for the random components and 0.601 for Δ_rand. The random components miss WX by more than an output of zero would at every K, and Δ_rand = W − Rand(1…K) carries the signal, which is the reverse of the trained decomposition.
 6. Recipe comparison (adversarial recipe, 10,000 steps, seed 0). Alive components: 347 against 300 true terms; matched cosine 0.9443; E_comp = 6.83 × 10^-6; E_Δ = 1.0002. Holding the delta at mask 1 multiplies the error by 1.01 under causal-importance masks, 1.00 under stochastic masks and 1.00 under shared adversarial masks, so under this recipe the delta has almost no effect on the masked errors.
+7. Sparsity sweep of VPD (500 components allotted, seed 0, 10,000 steps). Alive components by sparsity coefficient: 1e-05: 300; 3e-05: 300; 0.0001: 300. Exactly 300 are alive for coefficients from 1e-05 to 0.0001 (3 of 3 tested values).
+8. Closed-form sRSPD without a retained set (COALA on W over the inputs). On the clean toy the rank rule r* = #{σ² > λ} returns exactly 300 for every λ/σ₁² between the rounding floor (about 3.07 × 10^-29) and 0.00752, a range of about 26 decades, in all 3 seeds; the effective-rank rule returns 270, 270, 270. No training is involved: one SVD of W Xᵀ.
+9. Same metrics on the closed-form components at rank 300. Components alone: E_comp = 1.22 × 10^-13; delta alone: E_Δ = 1; the delta holds 1.23 × 10^-13 of ‖W‖²_F. With causal importance 0, stochastic masks give 0.333 with the delta removed and 0.333 with it present.
+10. Noise (seed 0). Matrix noise 1%: VPD keeps 300 alive (matched cosine 0.989, share of the noise held by the delta 0.27); closed-form gap at rank 300: 17.6 decades. Matrix noise 10%: VPD keeps 300 alive (matched cosine 0.982, share of the noise held by the delta 0.36); closed-form gap at rank 300: 15.6 decades. Matrix noise 30%: VPD keeps 300 alive (matched cosine 0.944, share of the noise held by the delta 0.36); closed-form gap at rank 300: 14.7 decades. Matrix and input noise 1%: VPD keeps 301 alive (matched cosine 0.990, share of the noise held by the delta 0.27); closed-form gap at rank 300: 7.0 decades.
+
+## Recovered rank: VPD against the closed-form sRSPD
+
+VPD sparsity sweep (500 components, seed 0):
+
+| Sparsity coefficient | Alive components | Matched cosine (mean) | Components active per input (final) | E_comp | ‖Δ‖²_F / ‖W‖²_F | Stochastic masks, Δ removed |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 × 10^-5 | 300 | 0.9890 | 5.86 | 7.28 × 10^-4 | 0.0254 | 0.00149 |
+| 3 × 10^-5 | 300 | 0.9871 | 5.70 | 0.00445 | 0.0389 | 0.00538 |
+| 1 × 10^-4 | 300 | 0.9855 | 5.34 | 0.0131 | 0.0582 | 0.0177 |
+
+Closed-form recovered rank on the clean toy:
+
+| λ / σ₁² | r*, seed 0 | r*, seed 1 | r*, seed 2 |
+| --- | --- | --- | --- |
+| 10^-30 | 444 | 446 | 443 |
+| 10^-28 | 300 | 300 | 300 |
+| 10^-26 | 300 | 300 | 300 |
+| 10^-24 | 300 | 300 | 300 |
+| 10^-22 | 300 | 300 | 300 |
+| 10^-20 | 300 | 300 | 300 |
+| 10^-18 | 300 | 300 | 300 |
+| 10^-16 | 300 | 300 | 300 |
+| 10^-14 | 300 | 300 | 300 |
+| 10^-12 | 300 | 300 | 300 |
+| 10^-10 | 300 | 300 | 300 |
+| 10^-8 | 300 | 300 | 300 |
+| 10^-6 | 300 | 300 | 300 |
+| 10^-4 | 300 | 300 | 300 |
+| 10^-2 | 298 | 297 | 295 |
+| 0.03 | 258 | 259 | 253 |
+| 0.1 | 172 | 174 | 163 |
+| 0.3 | 50 | 52 | 40 |
+
+Effect of the number of inputs (clean toy):
+
+| Inputs used for the fit | Singular values above the rounding floor (per seed) | λ / σ₁² range giving exactly 300 (seed 0) | Effective-rank rule (per seed) |
+| --- | --- | --- | --- |
+| 256 | 256, 256, 255 | none: fewer inputs than the rank | 191, 189, 191 |
+| 1,024 | 300, 300, 300 | 2.08 × 10^-29 to 0.00456 | 258, 258, 257 |
+| 10,240 | 300, 300, 300 | 2.82 × 10^-29 to 0.00863 | 270, 270, 270 |
+
+## Closed-form components under the same metrics
+
+| Components | E_comp (components alone) | E_Δ (delta alone) | Cross term | ‖Δ‖²_F / ‖W‖²_F | Stochastic masks, Δ removed | Stochastic masks, Δ present | Adversarial masks, Δ removed | Adversarial masks, Δ present |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Closed form, rank 100 | 0.357 | 0.643 | -7.61 × 10^-10 | 0.363 | 0.572 | 0.214 | 1 | 0.643 |
+| Closed form, rank 200 | 0.0826 | 0.917 | 2.23 × 10^-10 | 0.0839 | 0.389 | 0.306 | 1 | 0.917 |
+| Closed form, rank 250 | 0.024 | 0.976 | 4.49 × 10^-10 | 0.0244 | 0.35 | 0.325 | 1 | 0.976 |
+| Closed form, rank 270 | 0.0109 | 0.989 | 7.09 × 10^-10 | 0.0111 | 0.34 | 0.33 | 1 | 0.989 |
+| Closed form, rank 300 | 1.22 × 10^-13 | 1 | 2.84 × 10^-10 | 1.23 × 10^-13 | 0.333 | 0.333 | 1 | 1 |
+| Closed form, rank 350 | 1.20 × 10^-13 | 1 | 4.84 × 10^-10 | 1.14 × 10^-13 | 0.333 | 0.333 | 1 | 1 |
+| Closed form, rank 400 | 1.19 × 10^-13 | 1 | 5.38 × 10^-10 | 1.10 × 10^-13 | 0.334 | 0.333 | 1 | 1 |
+| Closed form, rank 500 | 1.19 × 10^-13 | 1 | 1.77 × 10^-10 | 1.09 × 10^-13 | 0.334 | 0.334 | 1 | 1 |
+| VPD, 300 alive (trained causal importances) | 6.91 × 10^-4 | 1.04 | -0.0439 | 0.0248 | 0.0015 | 0.00187 | 0.00386 | 0.00626 |
+
+## Noise
+
+Closed form (per-seed values separated by commas; metrics at rank 300 from seed 0 under noise):
+
+| Condition | Singular values above the rounding floor | Gap at rank 300 (decades of λ) | Effective-rank rule | r* at λ/σ₁² = 10^-2 | r* at λ/σ₁² = 10^-4 | E_comp at rank 300 | Share of the noise held by Δ at rank 300 | Rank-300 sum against clean W (output error) | Noisy W against clean W (output error) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| clean | 300, 300, 300 | 26.5 | 270, 270, 270 | 298, 297, 295 | 300, 300, 300 | 1.22 × 10^-13 |  |  |  |
+| matrix noise 1% | 300, 300, 300 | 17.6 | 270, 270, 270 | 298, 297, 295 | 300, 300, 300 | 1.84 × 10^-13 | 0.159 | 6.00 × 10^-5 | 6.00 × 10^-5 |
+| matrix noise 10% | 300, 300, 300 | 15.6 | 270, 270, 270 | 298, 297, 295 | 300, 300, 300 | 1.84 × 10^-13 | 0.159 | 0.006 | 0.006 |
+| matrix noise 30% | 300, 300, 300 | 14.7 | 270, 271, 270 | 298, 296, 296 | 300, 300, 300 | 1.86 × 10^-13 | 0.159 | 0.054 | 0.054 |
+| matrix and input noise 1% | 416, 417, 413 | 7.0 | 271, 270, 270 | 298, 297, 295 | 300, 300, 300 | 9.87 × 10^-10 | 0.159 | 6.00 × 10^-5 | 6.00 × 10^-5 |
+| matrix and input noise 10% | 498, 499, 499 | 3.0 | 275, 275, 274 | 298, 297, 295 | 300, 300, 300 | 9.77 × 10^-6 | 0.159 | 0.006 | 0.006 |
+| matrix and input noise 30% | 499, 500, 500 | 1.1 | 295, 295, 294 | 299, 298, 296 | 404, 404, 400 | 7.19 × 10^-4 | 0.158 | 0.054 | 0.054 |
+
+VPD (500 components, seed 0):
+
+| Condition | Alive components | Matched cosine (mean) | E_comp | E_Δ | ‖Δ‖²_F / ‖W‖²_F | Share of the noise held by Δ | Component sum against clean W (output error) | Noisy W against clean W (output error) | Stochastic masks: Δ present ÷ Δ removed | Adversarial masks: Δ present ÷ Δ removed |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| clean | 300 | 0.9890 | 7.28 × 10^-4 | 1.04 | 0.0254 |  |  |  | 1.26 | 1.65 |
+| matrix noise 1% | 300 | 0.9889 | 7.27 × 10^-4 | 1.04 | 0.0257 | 0.275 | 7.89 × 10^-4 | 6.00 × 10^-5 | 1.25 | 1.65 |
+| matrix noise 10% | 300 | 0.9818 | 6.93 × 10^-4 | 1.04 | 0.0388 | 0.358 | 0.00697 | 0.006 | 1.25 | 1.64 |
+| matrix noise 30% | 300 | 0.9441 | 6.41 × 10^-4 | 1.04 | 0.0989 | 0.362 | 0.0569 | 0.054 | 1.25 | 1.61 |
+| matrix and input noise 1% | 301 | 0.9896 | 6.77 × 10^-4 | 1.04 | 0.0234 | 0.271 | 7.30 × 10^-4 | 6.00 × 10^-5 | 1.23 | 1.60 |
+
 
 ## Limits
 
 - The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer language model (run `s-55ea3f9b`) have not been run; nothing here is evidence about that model.
 - The adversarial recipe trains with a one-step adversary, because the reference code restricts the paper's persistent adversary to language-model tasks.
 - The toy uses batch 1,024 and not the 4,096 first planned, for training speed on four processor cores.
-- Interim state: the 20,000-step convergence check and adversarial seeds 1 and 2 were lost in a worker restart and are being re-run; the comparison with the closed-form sRSPD, the sparsity sweep and the noise conditions are in progress.
+- matrix and input noise 10% and 30%
+- sparsity coefficients 1e-6, 3e-6, 3e-4, 1e-3, 3e-3, 1e-2
+- 20,000-step convergence check
+- adversarial recipe seeds 1 and 2
 
 ## Every run
 

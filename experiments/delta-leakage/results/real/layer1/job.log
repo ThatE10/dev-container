@@ -1,0 +1,230 @@
+[runpod] pod name   : job-delta-leakage-layer--dl1797306113
+[runpod] compute    : cpu3c 16 vCPU / 32 GB RAM, 40 GB disk, secure cloud, $0.480/h (at most $0.72 to the deadline)
+[runpod] image      : python:3.13
+[runpod] deadline   : 1797306113 = 2026-12-15 03:41:53 UTC (5400s); in-pod timeout 120s before it, self-delete grace 60s
+[runpod] secrets    : github_token (by reference)
+[runpod] placement  : US-CA-2
+[runpod] created pod gq5zeqzmq6th8m in data center US-CA-2 (1.7s; RunPod quotes $0.480/h)
+[runpod] waiting for the job (Ctrl-C detaches; the job keeps going to its deadline)
+[runpod] container up 26s after create
+[runpod] first log output 26s after create
+[job] pod gq5zeqzmq6th8m: deadline 1797306113 (unix UTC); the job gets 5273s
+[repo] cloned ThatE10/dev-container@8950a210489306b925214453784ac4d07e295c78 -> /root/workspace/code (8950a21)
+[batch] running in /root/workspace/code
+[job 02:12:01] searching /vol/apps
+[job 02:12:01] searching /vol/hf
+[job 02:12:01] searching /vol/results
+[job 02:12:01] searching /vol/workspace
+[job 02:12:03] fetched s-55ea3f9b/final_config.yaml (3087 bytes) from api.wandb.ai/files/goodfire/spd
+[job 02:12:39] fetched s-55ea3f9b/model_400000.pth (2908595703 bytes) from api.wandb.ai/files/goodfire/spd
+[job 02:12:40] fetched t-9d2b8f02/model_config.yaml (323 bytes) from api.wandb.ai/files/goodfire/spd
+[job 02:12:43] fetched t-9d2b8f02/model_step_99999.pt (267736421 bytes) from api.wandb.ai/files/goodfire/spd
+/root/delta-leakage-job/data:
+total 190704
+-rw-r--r-- 1 root root 195278139 Dec 15 02:12 val-00000-of-00012.parquet
+
+/root/delta-leakage-job/decomp:
+total 2840432
+-rw-r--r-- 1 root root       3087 Dec 15 02:12 final_config.yaml
+-rw-r--r-- 1 root root 2908595703 Dec 15 02:12 model_400000.pth
+
+/root/delta-leakage-job/target:
+total 261468
+-rw-r--r-- 1 root root       323 Dec 15 02:12 model_config.yaml
+-rw-r--r-- 1 root root 267736421 Dec 15 02:12 model_step_99999.pt
+[job 02:12:48] final_config.yaml of the decomposition run:
+wandb_project: spd
+wandb_run_name: null
+wandb_run_name_prefix: ''
+seed: 0
+autocast_bf16: true
+n_mask_samples: 1
+ci_config:
+  mode: global
+  fn_type: global_shared_transformer
+  hidden_dims: null
+  reader_hidden_dims: null
+  d_resid_ci_fn: null
+  block_groups: null
+  transition_attn_config: null
+  transition_hidden_dim: null
+  simple_transformer_ci_cfg:
+    d_model: 2048
+    n_blocks: 8
+    mlp_hidden_dim:
+    - 8192
+    attn_config:
+      n_heads: 16
+      max_len: 512
+      rope_base: 10000.0
+sampling: continuous
+sigmoid_type: leaky_hard
+module_info:
+- module_pattern: h.*.mlp.c_fc
+  C: 3072
+- module_pattern: h.*.mlp.down_proj
+  C: 3584
+- module_pattern: h.*.attn.q_proj
+  C: 512
+- module_pattern: h.*.attn.k_proj
+  C: 512
+- module_pattern: h.*.attn.v_proj
+  C: 1024
+- module_pattern: h.*.attn.o_proj
+  C: 1024
+identity_module_info: null
+init_spd_checkpoint: null
+use_delta_component: true
+loss_metric_configs:
+- coeff: 0.0002
+  classname: ImportanceMinimalityLoss
+  pnorm: 2.0
+  beta: 0.5
+  p_anneal_start_frac: 0.0
+  p_anneal_final_p: 0.4
+  p_anneal_end_frac: 1.0
+  eps: 1.0e-12
+- coeff: 0.5
+  classname: StochasticReconSubsetLoss
+  routing:
+    type: uniform_k_subset
+- coeff: 0.5
+  optimizer:
+    type: adam
+    beta1: 0.5
+    beta2: 0.99
+    eps: 1.0e-08
+    lr_schedule:
+      start_val: 0.01
+      warmup_pct: 0.025
+      final_val_frac: 1.0
+      fn_type: constant
+  scope:
+    type: per_batch_per_position
+  use_sigmoid_parameterization: false
+  n_warmup_steps: 2
+  classname: PersistentPGDReconLoss
+- coeff: 10000000.0
+  classname: FaithfulnessLoss
+output_loss_type: kl
+lr_schedule:
+  start_val: 5.0e-05
+  warmup_pct: 0.0
+  final_val_frac: 0.1
+  fn_type: cosine
+steps: 400000
+batch_size: 64
+grad_clip_norm_components: 0.01
+grad_clip_norm_ci_fns: null
+faithfulness_warmup_steps: 400
+faithfulness_warmup_lr: 0.001
+faithfulness_warmup_weight_decay: 0.0
+train_log_freq: 200
+eval_freq: 1000
+eval_batch_size: 128
+slow_eval_freq: 10000
+n_eval_steps: 1
+slow_eval_on_first_step: true
+save_freq: null
+eval_metric_configs:
+- classname: CIHistograms
+  n_batches_accum: 1
+- classname: ComponentActivationDensity
+- classname: CI_L0
+  groups:
+    layer_0:
+    - h.0.*
+    layer_1:
+    - h.1.*
+    layer_2:
+    - h.2.*
+    layer_3:
+    - h.3.*
+    total:
+    - '*'
+- classname: CEandKLLosses
+  rounding_threshold: 0.0
+- classname: CIMeanPerComponent
+- coeff: null
+  classname: StochasticHiddenActsReconLoss
+- classname: CIHiddenActsReconLoss
+- coeff: null
+  init: random
+  step_size: 0.1
+  n_steps: 20
+  mask_scope: shared_across_batch
+  classname: PGDReconLoss
+ci_alive_threshold: 0.0
+pretrained_model_class: spd.pretrain.models.llama_simple_mlp.LlamaSimpleMLP
+pretrained_model_path: null
+pretrained_model_name: goodfire/spd/runs/t-9d2b8f02
+pretrained_model_output_attr: idx_0
+tokenizer_name: EleutherAI/gpt-neox-20b
+task_config:
+  task_name: lm
+  max_seq_len: 512
+  buffer_size: 1000
+  dataset_name: danbraunai/pile-uncopyrighted-tok-shuffled
+  column_name: input_ids
+  train_data_split: train
+  eval_data_split: val
+  shuffle_each_epoch: true
+  is_tokenized: true
+  streaming: true
+[job 02:12:48] model_config.yaml of the target run:
+attn_bias: false
+block_size: 512
+flash_attention: false
+mlp_bias: false
+model_type: LlamaSimpleMLP
+n_ctx: 512
+n_embd: 768
+n_head: 6
+n_intermediate: 3072
+n_key_value_heads: 6
+n_layer: 4
+rms_norm_eps: 1.0e-06
+rotary_adjacent_pairs: false
+rotary_base: 10000
+rotary_dim: 128
+use_grouped_query_attention: true
+vocab_size: 50277
+
+[notice] A new release of pip is available: 26.2.2 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+[upstream] 74146b555f3eb3cd2bc639c3789fd3b7a099094a Sat May 16 12:51:59 2026 +0100
+[env] torch 2.8.0+cu128 cuda False threads 16
+[job 02:13:18] comparison on layer 1
+Migrating top-level lr_schedule/grad_clip_norm_* to components_optimizer/ci_fn_optimizer
+Renaming init_spd_checkpoint to init_pd_checkpoint
+output_loss_type is deprecated, but has value: kl. Removing from config.
+Migrating pretrained_model_output_attr='idx_0' to output_extract
+[load] {"decomposition_checkpoint": {"path": "/root/delta-leakage-job/decomp/model_400000.pth", "sha256": "fdd794abda8ca79e98f4644590c0c6e696261d9b84b34c8e83f94a2cc3607a93", "bytes": 2908595703}, "target_weights": {"path": "/root/delta-leakage-job/target/model_step_99999.pt", "sha256": "650f2eb603fe9fe649671c0c89b86746655bc49c96aa1ad00fbb4c1bf3c6c3b6", "bytes": 267736421}, "target_parameters": 66931200}
+[modules] all: ['h.0.mlp.c_fc', 'h.1.mlp.c_fc', 'h.2.mlp.c_fc', 'h.3.mlp.c_fc', 'h.0.mlp.down_proj', 'h.1.mlp.down_proj', 'h.2.mlp.down_proj', 'h.3.mlp.down_proj', 'h.0.attn.q_proj', 'h.1.attn.q_proj', 'h.2.attn.q_proj', 'h.3.attn.q_proj', 'h.0.attn.k_proj', 'h.1.attn.k_proj', 'h.2.attn.k_proj', 'h.3.attn.k_proj', 'h.0.attn.v_proj', 'h.1.attn.v_proj', 'h.2.attn.v_proj', 'h.3.attn.v_proj', 'h.0.attn.o_proj', 'h.1.attn.o_proj', 'h.2.attn.o_proj', 'h.3.attn.o_proj']
+[modules] chosen: ['h.1.mlp.c_fc', 'h.1.mlp.down_proj', 'h.1.attn.q_proj', 'h.1.attn.k_proj', 'h.1.attn.v_proj', 'h.1.attn.o_proj']
+[grams] 98304 fit positions, 98304 evaluation positions, 807s
+[matrix] h.1.mlp.c_fc: VPD E_comp all on 5.549e-08 (alive 1723/3072, sum rank 768/768), causal-importance masks 0.6386 at 4.2 components per position; closed form reaches the first at rank 768, the second at rank 1, and has 0 at rank 768, where the alive VPD components alone have 0.03497
+[matrix] h.1.mlp.down_proj: VPD E_comp all on 5.62e-06 (alive 1819/3584, sum rank 768/768), causal-importance masks 0.1366 at 3.1 components per position; closed form reaches the first at rank 767, the second at rank 2, and has 0 at rank 768, where the alive VPD components alone have 0.03401
+[matrix] h.1.attn.q_proj: VPD E_comp all on 0.00653 (alive 279/512, sum rank 512/768), causal-importance masks 0.5912 at 1.0 components per position; closed form reaches the first at rank 385, the second at rank 1, and has 0.01734 at rank 279, where the alive VPD components alone have 0.2016
+[matrix] h.1.attn.k_proj: VPD E_comp all on 0.002389 (alive 307/512, sum rank 512/768), causal-importance masks 0.2804 at 1.2 components per position; closed form reaches the first at rank 404, the second at rank 1, and has 0.00619 at rank 307, where the alive VPD components alone have 0.07508
+[matrix] h.1.attn.v_proj: VPD E_comp all on 1.907e-05 (alive 719/1024, sum rank 768/768), causal-importance masks 0.9105 at 3.9 components per position; closed form reaches the first at rank 723, the second at rank 2, and has 2.356e-05 at rank 719, where the alive VPD components alone have 0.1451
+[matrix] h.1.attn.o_proj: VPD E_comp all on 1.001e-06 (alive 718/1024, sum rank 768/768), causal-importance masks 0.7172 at 5.5 components per position; closed form reaches the first at rank 747, the second at rank 3, and has 1.261e-05 at rank 718, where the alive VPD components alone have 0.09867
+[loss] {"target": 2.65946, "vpd_components": 2.66145, "vpd_components_ci_masks": 3.33662, "vpd_alive_components": 3.07585, "closed_form_at_rank_matching_vpd_leakage": 2.66093, "closed_form_at_alive_budget": 2.66306, "closed_form_at_rank_matching_vpd_ci_masked_leakage": 6.37116}
+[verdict] {"matrices": 6, "closed_form_reaches_vpd_leakage_below_vpd_sum_rank": 5, "closed_form_lower_leakage_at_alive_budget": 2, "closed_form_lower_cross_entropy_at_alive_budget": false, "closed_form_lower_leakage_than_alive_vpd_components_at_equal_count": 6, "closed_form_lower_cross_entropy_than_alive_vpd_components_at_equal_count": true, "closed_form_reaches_vpd_ci_masked_leakage_within_alive_budget": 6, "closed_form_lower_leakage_at_components_per_position": 6}
+[[RESULTS-BEGIN]]
+[[RESULTS-END]]
+[job 03:15:24] decision after layer 1: all (closed form better = lower leakage than the alive VPD components at equal count in most matrices, or lower cross-entropy)
+[job 03:15:24] comparison on every layer
+Migrating top-level lr_schedule/grad_clip_norm_* to components_optimizer/ci_fn_optimizer
+Renaming init_spd_checkpoint to init_pd_checkpoint
+output_loss_type is deprecated, but has value: kl. Removing from config.
+Migrating pretrained_model_output_attr='idx_0' to output_extract
+[load] {"decomposition_checkpoint": {"path": "/root/delta-leakage-job/decomp/model_400000.pth", "sha256": "fdd794abda8ca79e98f4644590c0c6e696261d9b84b34c8e83f94a2cc3607a93", "bytes": 2908595703}, "target_weights": {"path": "/root/delta-leakage-job/target/model_step_99999.pt", "sha256": "650f2eb603fe9fe649671c0c89b86746655bc49c96aa1ad00fbb4c1bf3c6c3b6", "bytes": 267736421}, "target_parameters": 66931200}
+[modules] all: ['h.0.mlp.c_fc', 'h.1.mlp.c_fc', 'h.2.mlp.c_fc', 'h.3.mlp.c_fc', 'h.0.mlp.down_proj', 'h.1.mlp.down_proj', 'h.2.mlp.down_proj', 'h.3.mlp.down_proj', 'h.0.attn.q_proj', 'h.1.attn.q_proj', 'h.2.attn.q_proj', 'h.3.attn.q_proj', 'h.0.attn.k_proj', 'h.1.attn.k_proj', 'h.2.attn.k_proj', 'h.3.attn.k_proj', 'h.0.attn.v_proj', 'h.1.attn.v_proj', 'h.2.attn.v_proj', 'h.3.attn.v_proj', 'h.0.attn.o_proj', 'h.1.attn.o_proj', 'h.2.attn.o_proj', 'h.3.attn.o_proj']
+[modules] chosen: ['h.0.mlp.c_fc', 'h.1.mlp.c_fc', 'h.2.mlp.c_fc', 'h.3.mlp.c_fc', 'h.0.mlp.down_proj', 'h.1.mlp.down_proj', 'h.2.mlp.down_proj', 'h.3.mlp.down_proj', 'h.0.attn.q_proj', 'h.1.attn.q_proj', 'h.2.attn.q_proj', 'h.3.attn.q_proj', 'h.0.attn.k_proj', 'h.1.attn.k_proj', 'h.2.attn.k_proj', 'h.3.attn.k_proj', 'h.0.attn.v_proj', 'h.1.attn.v_proj', 'h.2.attn.v_proj', 'h.3.attn.v_proj', 'h.0.attn.o_proj', 'h.1.attn.o_proj', 'h.2.attn.o_proj', 'h.3.attn.o_proj']
+[job] the job reached its deadline and was killed (exit 124)
+[job] JOB_EXIT_CODE=124 status=timeout
+[job] deleting this pod in 60s (an attached launcher deletes it sooner)
+[runpod] job hit its deadline and was killed: exit 124 (launcher exit 124)
+[runpod] pod gq5zeqzmq6th8m terminated
+launcher exit 124
