@@ -88,6 +88,7 @@ def run_until_converged(
         ok, failing = converged(summary, metric, rel_tol, abs_floor)
         out = {
             "grid": summary,
+            "per_group": stats.groups,
             "leakage": leak.compute(),
             "n_groups": len(stats.groups),
             "converged": ok,

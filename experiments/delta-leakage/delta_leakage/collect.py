@@ -50,6 +50,47 @@ def parse(log_text: str) -> dict[str, dict[str, str]]:
     return done
 
 
+def blocks(log_text: str, name: str) -> list[dict[str, str]]:
+    """Every complete block of run ``name`` in ``log_text``, in order (``parse`` keeps the last)."""
+    out: list[dict[str, str]] = []
+    chunks: list[str] | None = None
+    for line in log_text.splitlines():
+        if line.startswith(f"[[RUN-BEGIN {name}]]"):
+            chunks = []
+            continue
+        m = LINE.match(line)
+        if m and chunks is not None and m["name"] == name:
+            chunks.append(m["chunk"])
+            continue
+        m = END.match(line)
+        if m and chunks is not None and m["name"] == name:
+            if len(chunks) == int(m["n"]):
+                out.append(json.loads(gzip.decompress(base64.b64decode("".join(chunks)))))
+            chunks = None
+    return out
+
+
+def per_group(summaries: list[dict]) -> list[dict[str, dict[str, float]]]:
+    """Per-group values recovered from the running summaries written after each group.
+
+    ``summaries[i]`` is ``{cell: {metric: {"mean", "n"}}}`` over the first ``n`` groups; the value
+    of group ``n`` is ``n * mean_n - (n - 1) * mean_(n-1)``. Summaries must cover n = 1, 2, ... .
+    """
+    out: list[dict[str, dict[str, float]]] = []
+    prev: dict | None = None
+    for i, cur in enumerate(summaries, start=1):
+        group: dict[str, dict[str, float]] = {}
+        for cell, metrics in cur.items():
+            group[cell] = {}
+            for metric, v in metrics.items():
+                assert v["n"] == i, f"summary {i} covers {v['n']} groups"
+                before = prev[cell][metric]["mean"] * (i - 1) if prev else 0.0
+                group[cell][metric] = v["mean"] * i - before
+        out.append(group)
+        prev = cur
+    return out
+
+
 def collect(log: Path, out: Path) -> list[str]:
     runs = parse(log.read_text(errors="replace"))
     for name, files in runs.items():
@@ -67,9 +108,17 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--emit", nargs="+", metavar=("NAME", "FILE"),
                     help="instead of collecting: print run NAME with the given files (used inside the job)")  # fmt: skip
+    ap.add_argument("--per-group", metavar="RUN", default=None,
+                    help="also write <out>/per_group.json: the per-group grid values recovered from every\n"
+                         "block of RUN, whose file vpd_partial.json is the running summary after each group")  # fmt: skip
     args = ap.parse_args()
     names = collect(args.log, args.out)
     print(f"collected {len(names)} runs into {args.out}: {', '.join(names)}")
+    if args.per_group:
+        parts = [json.loads(b["vpd_partial.json"])["grid"] for b in blocks(args.log.read_text(errors="replace"), args.per_group)]
+        groups = per_group(parts)
+        (args.out / "per_group.json").write_text(json.dumps(groups, indent=1))
+        print(f"wrote {args.out / 'per_group.json'}: {len(groups)} groups")
 
 
 if __name__ == "__main__":

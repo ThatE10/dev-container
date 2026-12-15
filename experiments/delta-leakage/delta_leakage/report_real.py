@@ -254,6 +254,36 @@ def pm(v: dict[str, float] | None, digits: int = 4) -> str:
     return f"{v['mean']:.{digits}f}{tail}"
 
 
+def paired(groups: list[dict[str, Any]], cell_a: str, cell_b: str, metric: str = "ce") -> dict[str, float] | None:
+    """Mean and standard error over groups of ``cell_a - cell_b``, both measured on the same group."""
+    if len(groups) < 2 or any(cell_a not in g or cell_b not in g or metric not in g[cell_a] for g in groups):
+        return None
+    d = [g[cell_a][metric] - g[cell_b][metric] for g in groups]
+    n = len(d)
+    mean = sum(d) / n
+    return {"mean": mean, "sem": math.sqrt(sum((x - mean) ** 2 for x in d) / (n - 1) / n), "n": n}
+
+
+def pm_signed(v: dict[str, float] | None, digits: int = 4) -> str:
+    if v is None:
+        return ""
+    if 0 < v["sem"] < 0.5 * 10.0**-digits:  # keep two figures of a very small standard error
+        digits = min(8, 1 - math.floor(math.log10(v["sem"])))
+    return f"{v['mean']:+.{digits}f} ± {v['sem']:.{digits}f}".replace("-", "−")
+
+
+def table_delta_paired(groups: list[dict[str, Any]]) -> Table:
+    head = ["Mask mode", "Δ removed − unmodified model", "Δ present − Δ removed", "Upstream default − Δ removed"]
+    rows = []
+    for mode, label in LM_MODES:
+        z = f"{mode}/delta=zero"
+        cells = [pm_signed(paired(groups, z, "target")), pm_signed(paired(groups, f"{mode}/delta=one", z)),
+                 pm_signed(paired(groups, f"{mode}/delta=default", z))]  # fmt: skip
+        if any(cells):
+            rows.append([esc(label)] + cells)
+    return head, rows
+
+
 def chart_delta_grid(grid: dict[str, Any]) -> str:
     """Dot plot on a log axis: cross-entropy increase over the unmodified model, one row per mask
     mode and one lane per delta policy."""
@@ -343,8 +373,10 @@ def table_delta_random(random: dict[str, Any]) -> Table:
     return head, rows
 
 
-def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None) -> list[str]:
+def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None,
+                   groups: list[dict[str, Any]] | None = None) -> list[str]:  # fmt: skip
     vpd, meta = res["vpd"], res["meta"]
+    groups = groups or vpd.get("per_group") or []
     grid, leak = vpd["grid"], vpd["leakage"]
     base = grid["target"]["ce"]["mean"]
     ce = lambda mode, pol: (gcell(grid, mode, pol) or {}).get("mean")  # noqa: E731
@@ -353,7 +385,8 @@ def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None) -> list[
     out = [
         f"The unmasked model without the delta. With every component on and the delta removed, the cross-entropy on held-out "
         f"validation text is {ce('unmasked', 'zero'):.4f} nats per token against {base:.4f} for the unmodified model "
-        f"({ce('unmasked', 'zero') - base:+.4f}; KL to the unmodified model {num(kl('unmasked', 'zero'))}). With the delta present "
+        f"({ce('unmasked', 'zero') - base:+.4f}{_paired_note(groups, 'unmasked/delta=zero', 'target')}; KL to the unmodified "
+        f"model {num(kl('unmasked', 'zero'))}). With the delta present "
         f"the components and the delta reproduce the model ({ce('unmasked', 'one'):.4f}; KL {num(kl('unmasked', 'one'))}). "
         f"Measured on {vpd['n_groups']} groups of {meta['group_sequences']} sequences of {meta['seq_len']} tokens "
         f"({tokens:,} token positions)."
@@ -362,22 +395,30 @@ def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None) -> list[
         z, o, d = ce(mode, "zero"), ce(mode, "one"), ce(mode, "default")
         if z is None or o is None:
             continue
-        ratio = (o - base) / (z - base) if z != base else float("nan")
         extra = "" if d is None else f"; at the upstream default {d:.4f} ({d - base:+.4f})"
+        pd_ = paired(groups, f"{mode}/delta=one", f"{mode}/delta=zero")
+        if pd_ is None:
+            verdict = f"The difference between the two is {o - z:+.4f} nats."
+        else:
+            size = abs(pd_["mean"]) / pd_["sem"] if pd_["sem"] > 0 else float("inf")
+            verdict = (f"Measured on the same groups, holding the delta at 1 changes the cross-entropy by {pd_['mean']:+.4f} ± "
+                       f"{pd_['sem']:.4f} nats relative to removing it ({size:.1f} standard errors"
+                       + (", not distinguishable from zero)." if size < 2 else ").") )  # fmt: skip
         out.append(
             f"The delta held at causal importance 1 under {label}. Cross-entropy {z:.4f} with the delta removed "
             f"({z - base:+.4f} over the unmodified model) and {o:.4f} with the delta held at causal importance 1 ({o - base:+.4f})"
-            f"{extra}. Holding the delta at 1 multiplies the increase over the unmodified model by {ratio:.2f} relative to "
-            f"removing it."
+            f"{extra}. {verdict}"
         )
     cz, co = ce("ci_masked", "zero"), ce("ci_masked", "one")
     rz, ro = ce("rounded_masked", "zero"), ce("rounded_masked", "one")
     zz, zo = ce("zero_masked", "zero"), ce("zero_masked", "one")
+    rec = (zz - zo) / (zz - base)
     out.append(
         f"Fixed masks. Causal-importance masks: {cz:.4f} with the delta removed, {co:.4f} with it present; rounded masks: "
         f"{rz:.4f} and {ro:.4f}. With every component off the cross-entropy is {zz:.4f} without the delta and {zo:.4f} with the "
-        f"delta alone, so the delta by itself recovers {(zz - zo) / (zz - base):.1%} of the distance between the ablated and the "
-        f"unmodified model."
+        f"delta alone: " + (f"the delta by itself recovers {rec:.1%} of the distance between the ablated and the unmodified model."
+                            if rec > 0.001 else "the delta by itself recovers none of the distance between the ablated and the "
+                            "unmodified model.")
     )
     ec, ed = [m["E_comp"] for m in leak.values()], [m["E_delta"] for m in leak.values()]
     cr, fr = [m["cross"] for m in leak.values()], [m["delta_frob_ratio"] for m in leak.values()]
@@ -416,9 +457,20 @@ def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None) -> list[
     return out
 
 
-def build_delta(res: dict[str, Any], compare: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The delta-grid part of the model page: ``findings``, ``tiles``, ``html``, ``md``."""
+def _paired_note(groups: list[dict[str, Any]], a: str, b: str) -> str:
+    v = paired(groups, a, b)
+    return "" if v is None else f"; {v['mean']:+.4f} ± {v['sem']:.4f} on the same groups"
+
+
+def build_delta(res: dict[str, Any], compare: dict[str, Any] | None = None,
+                groups: list[dict[str, Any]] | None = None) -> dict[str, Any]:  # fmt: skip
+    """The delta-grid part of the model page: ``findings``, ``tiles``, ``html``, ``md``.
+
+    ``groups``: per-group grid values (``per_group.json``), for paired differences; taken from
+    the results when they carry them.
+    """
     vpd, meta = res["vpd"], res["meta"]
+    groups = groups or vpd.get("per_group") or []
     grid = vpd["grid"]
     base = grid["target"]["ce"]["mean"]
     pgd = meta["pgd"]
@@ -440,6 +492,13 @@ def build_delta(res: dict[str, Any], compare: dict[str, Any] | None = None) -> d
                      ("KL divergence to the unmodified model (nats per token)", table_delta_grid(grid, "kl"))):  # fmt: skip
         html.append(f"<h3>{title}</h3>" + html_table(t))
         md.append(f"{title}:\n\n" + md_table(t).replace('<span class="muted">', "").replace("</span>", "") + "\n")
+    if len(groups) > 1:
+        t = table_delta_paired(groups)
+        note = ("Each difference is taken within a group and then averaged, so the variation of the text between groups, which "
+                "dominates the standard errors of the table above, cancels. Nats per token, mean ± standard error over "
+                f"{len(groups)} groups.")  # fmt: skip
+        html.append(f'<h3>Effect of the delta: differences measured on the same groups</h3><p class="sub">{note}</p>' + html_table(t))
+        md.append("Effect of the delta, differences measured on the same groups. " + note + "\n\n" + md_table(t) + "\n")
     html.append('<p class="sub">The upstream default draws the delta mask uniformly from [0, 1] under stochastic masking and '
                 "gives it to the adversary under adversarial masking; in the fixed-mask rows upstream evaluates without the "
                 "delta.</p></div></section>")  # fmt: skip
@@ -464,4 +523,4 @@ def build_delta(res: dict[str, Any], compare: dict[str, Any] | None = None) -> d
     ]  # fmt: skip
     if gcell(grid, "adversarial", "zero"):
         tiles.append(("Adversarial masks: delta removed → delta at 1", f"{c('adversarial', 'zero'):.3f} → {c('adversarial', 'one'):.3f}", "cross-entropy"))
-    return {"findings": delta_findings(res, compare), "tiles": tiles, "html": "".join(html), "md": "\n".join(md)}
+    return {"findings": delta_findings(res, compare, groups), "tiles": tiles, "html": "".join(html), "md": "\n".join(md)}

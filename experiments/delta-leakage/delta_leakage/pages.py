@@ -7,7 +7,7 @@
         --out-html results/toy/noise_report.html --out-md results/toy/NOISE_REPORT.md
 
     python -m delta_leakage.pages model --compare results/real/all/layer_compare.json \\
-        [--delta results/real/delta/real_eval/results.json] \\
+        [--delta results/real/delta/real_eval/results.json --per-group results/real/delta/per_group.json] \\
         --out-html results/real/all/report.html --out-md results/real/all/REPORT.md
 
 Every number is computed from result files; each page is written as HTML and as a Markdown twin.
@@ -114,7 +114,8 @@ def model_page(args: argparse.Namespace) -> None:
     html: list[str] = []
     md: list[str] = []
     if delta:
-        d = report_real.build_delta(delta, compare)
+        groups = json.loads(args.per_group.read_text()) if args.per_group else None
+        d = report_real.build_delta(delta, compare, groups)
         findings += d["findings"]
         tiles += d["tiles"]
         html.append(d["html"])
@@ -177,6 +178,7 @@ def main() -> None:
     m = sub.add_parser("model")
     m.add_argument("--compare", type=Path, default=None, help="layer_compare.json")
     m.add_argument("--delta", type=Path, default=None, help="results.json of delta_leakage.real_eval")
+    m.add_argument("--per-group", type=Path, default=None, help="per_group.json written by delta_leakage.collect --per-group")
     for p in (n, m):
         p.add_argument("--out-html", type=Path, required=True)
         p.add_argument("--out-md", type=Path, required=True)

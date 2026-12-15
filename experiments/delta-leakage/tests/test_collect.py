@@ -34,3 +34,28 @@ def test_a_block_cut_off_by_the_end_of_the_log_is_not_collected(tmp_path):
     assert collect.parse("\n".join(lines[:-1])) == {}
     assert collect.parse("\n".join(lines[:2] + lines[3:])) == {}  # a missing line fails the count
     assert list(collect.parse("\n".join(lines))) == ["cut"]
+
+
+def test_blocks_and_per_group_recover_the_group_values(capsys):
+    """Every block of a run is read in order, and differencing the running means gives the groups."""
+    import json
+    import math
+
+    from delta_leakage import collect
+    from delta_leakage.masked_eval import GridStats
+
+    values = [{"target": {"ce": 2.5}, "a": {"ce": 3.0, "kl": 0.4}},
+              {"target": {"ce": 2.7}, "a": {"ce": 3.3, "kl": 0.5}},
+              {"target": {"ce": 2.4}, "a": {"ce": 2.8, "kl": 0.2}}]  # fmt: skip
+    stats = GridStats()
+    for v in values:
+        stats.add(v)
+        collect.emit_run("ev_partial", {"vpd_partial.json": json.dumps({"grid": stats.summary()})})
+        print("unrelated line")
+    log = capsys.readouterr().out
+    got = collect.per_group([json.loads(b["vpd_partial.json"])["grid"] for b in collect.blocks(log, "ev_partial")])
+    assert len(got) == 3
+    for g, v in zip(got, values, strict=True):
+        for cell in v:
+            for metric in v[cell]:
+                assert math.isclose(g[cell][metric], v[cell][metric], rel_tol=1e-12)
