@@ -19,7 +19,7 @@ def run(monkeypatch, *argv: str) -> None:
 
 def test_noise_page(tmp_path, monkeypatch):
     toy = RESULTS / "toy"
-    at_default = sorted(str(d) for d in toy.glob("noise_*"))
+    at_default = sorted(str(d) for d in toy.glob("noise_m*"))
     sweep = sorted(str(d) for d in toy.glob("nsweep_*")) or at_default
     if len(at_default) != 6:
         pytest.skip("noise runs are not in this checkout")

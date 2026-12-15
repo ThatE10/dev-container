@@ -498,14 +498,18 @@ def noise_findings(conds: dict[str, dict[float, dict[str, Any]]], at_default: li
         bits = []
         for k, runs in conds.items():
             ex = exact_range(runs, true_rank)
-            bits.append(f"{k}: " + ("none" if ex is None else f"{ex[0]:g}" if ex[0] == ex[1] else f"{ex[0]:g} to {ex[1]:g}"))
+            bits.append((k, "none" if ex is None else f"{ex[0]:g}" if ex[0] == ex[1] else f"{ex[0]:g} to {ex[1]:g}"))
+        if len({b for _, b in bits}) == 1:
+            ranges = f"{bits[0][1]} in every condition" + (", the same range as without noise" if "clean" in conds else "")
+        else:
+            ranges = "; ".join(f"{k}: {b}" for k, b in bits)
         n_exact = sum(1 for runs in noisy.values() if exact_range(runs, true_rank))
         small = [r["r"]["recovery"]["n_alive"] for runs in noisy.values() for c, r in runs.items() if c == min(runs)]
         dead = sorted({c for runs in noisy.values() for c, r in runs.items() if r["r"]["recovery"]["n_alive"] == 0})
         out.append(
             f"Sparsity sweep of VPD under noise (500 components allotted, seed 0, 10,000 steps, {sum(len(v) for v in noisy.values())} "
             f"trainings in {len(noisy)} noise conditions). A coefficient that returns exactly {true_rank} alive components exists in "
-            f"{n_exact} of {len(noisy)} noise conditions. Tested coefficients that return exactly {true_rank}: " + "; ".join(bits)
+            f"{n_exact} of {len(noisy)} noise conditions. Tested coefficients that return exactly {true_rank}: " + ranges
             + f". At the smallest coefficient the noise conditions keep {min(small)} to {max(small)} components alive"
             + (f"; every component dies at {' and '.join(f'{c:g}' for c in dead)} in at least one condition." if dead else ".")
         )
@@ -529,6 +533,23 @@ def noise_findings(conds: dict[str, dict[float, dict[str, Any]]], at_default: li
             f"leaves the rank of W Xᵀ at {true_rank}, because the inputs span only {true_rank} directions; input noise makes W Xᵀ "
             "full rank, and the range then narrows with the noise level."
         )
+    if cf and noisy:
+        vw = {k: math.log10(ex[1] / ex[0]) for k, runs in conds.items() if (ex := exact_range(runs, true_rank))}
+        cw = {k: _mean(list(c["seeds"].values()), lambda e: decades(*e["true_rank_interval"])) for k, c in cf["conditions"].items()}
+        both = [k for k in noisy if k in vw and k in cw]
+        if both:
+            narrow = min(both, key=lambda k: cw[k])
+            out.append(
+                f"Widths of the two ranges compared. Across the noise conditions VPD returns exactly {true_rank} over "
+                f"{min(vw[k] for k in both):.1f} to {max(vw[k] for k in both):.1f} decades of its sparsity coefficient"
+                + (f" (without noise: {vw['clean']:.1f})" if "clean" in vw else "")
+                + f", a lower bound at the half-decade resolution of the grid; the closed form's range of λ shrinks from "
+                f"{max(cw[k] for k in both):.1f} to {min(cw[k] for k in both):.1f} decades"
+                + (f" (without noise: {cw['clean']:.1f})" if "clean" in cw else "")
+                + f". In the narrowest condition for the closed form ({narrow}) the widths are {vw[narrow]:.1f} decades for VPD "
+                f"and {cw[narrow]:.1f} for the closed form. The two penalties are different quantities, so the comparison "
+                "concerns only how much tuning each method needs to return the true rank."
+            )
     if at_default:
         bits, shares = [], []
         for r in at_default:
@@ -578,7 +599,8 @@ def build_noise(nsweep: list[dict[str, Any]], at_default: list[dict[str, Any]], 
                 "components for a 500 × 500 matrix whose signal has rank 300; its sparsity coefficient is varied inside every "
                 "noise condition (seed 0, 10,000 steps). A component is alive when its causal importance exceeds 0.1 on some "
                 "held-out input. The dotted line is the sweep without noise. Dots of the three noise levels are offset "
-                "sideways by a few pixels so that equal values stay visible.</p>"
+                "sideways by a few pixels; where the lines coincide the alive counts are equal, and the table below gives "
+                "every value.</p>"
                 + legend([f"{m * 100:g}% noise" for m in NOISE_LEVELS]).replace("</ul>", '<li><span class="sw dash"></span>no noise</li></ul>')
                 + '<div class="pair">'
                 + f"<div><h3>Matrix noise</h3>{chart_noise_sweep(conds, clean, False, true_rank, 'gn1')}</div>"

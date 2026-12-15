@@ -1,7 +1,7 @@
 """The pages of the study that have their own artefact, beside the clean-toy page of
 ``delta_leakage.html_report``.
 
-    python -m delta_leakage.pages noise --sweep results/toy/nsweep_* --at-default results/toy/noise_* \\
+    python -m delta_leakage.pages noise --sweep results/toy/nsweep_* --at-default results/toy/noise_m* \\
         --clean-sweep <clean sweep run directories> --clean-main results/toy/tms_s0_10k \\
         --closed-form results/toy/srspd_closed_form.json \\
         --out-html results/toy/noise_report.html --out-md results/toy/NOISE_REPORT.md
