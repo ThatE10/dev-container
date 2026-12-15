@@ -37,8 +37,8 @@ def small_config() -> dict:
     return cfg
 
 
-@pytest.mark.parametrize("suffix", [".safetensors", ".pt"])
-def test_load_decomposition_from_local_files(tmp_path, suffix):
+def write_miniature(tmp_path, suffix=".pt"):
+    """A two-layer copy of the target architecture and a decomposition of it, as local files."""
     torch.manual_seed(0)
     target = LlamaSimpleMLP(LlamaSimpleMLPConfig(**MODEL_CONFIG))
     target.eval()
@@ -65,6 +65,12 @@ def test_load_decomposition_from_local_files(tmp_path, suffix):
     (decomp_dir / "final_config.yaml").write_text(yaml.safe_dump(cfg_dict))
     torch.save(reference.state_dict(), decomp_dir / "model_3.pth")
     torch.save(reference.state_dict(), decomp_dir / "model_20.pth")
+    return target, reference, decomp_dir, target_dir
+
+
+@pytest.mark.parametrize("suffix", [".safetensors", ".pt"])
+def test_load_decomposition_from_local_files(tmp_path, suffix):
+    target, reference, decomp_dir, target_dir = write_miniature(tmp_path, suffix)
 
     model, loaded_config, files = real_eval.load_decomposition(decomp_dir, target_dir)
     assert files["decomposition_checkpoint"]["path"].endswith("model_20.pth")
@@ -89,3 +95,55 @@ def test_load_decomposition_from_local_files(tmp_path, suffix):
         pgd_config=pgd.model_copy(update={"n_steps": 2}),
     )  # fmt: skip
     assert res["unmasked/delta=one"]["kl"] == pytest.approx(0.0, abs=1e-5)
+
+
+def test_main_on_parquet_data_with_and_without_cache(tmp_path, monkeypatch, capsys):
+    """The whole evaluation from a parquet shard; the cache of prepared microbatches changes
+    nothing, and the tagged log lines carry the results file."""
+    import json
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from delta_leakage import collect
+
+    _, _, decomp_dir, target_dir = write_miniature(tmp_path)
+    g = torch.Generator().manual_seed(1)
+    rows = [torch.randint(0, 50, (n,), generator=g).tolist() for n in [8, 12, 5, 9, 8, 8, 10, 8, 8, 8]]
+    shard = tmp_path / "val.parquet"
+    pq.write_table(pa.table({"input_ids": rows}), shard)
+
+    def run(name: str, *extra: str) -> dict:
+        torch.manual_seed(0)
+        monkeypatch.setattr("sys.argv", [
+            "real_eval", "--decomp-dir", str(decomp_dir), "--target-dir", str(target_dir),
+            "--out", str(tmp_path / name), "--device", "cpu", "--data", f"parquet:{shard}",
+            "--group-sequences", "4", "--microbatch", "2", "--min-groups", "2", "--max-groups", "2",
+            "--n-stoch-samples", "1", "--n-pgd-restarts", "1", "--random-k", "2", "alive",
+            "--random-groups", "1", *extra,
+        ])  # fmt: skip
+        real_eval.main()
+        return json.loads((tmp_path / name / "results.json").read_text())
+
+    cached = run("cached")
+    log = capsys.readouterr().out
+    plain = run("plain", "--no-cache")
+
+    assert cached["vpd"]["n_groups"] == 2 and cached["meta"]["data"] == "parquet:val.parquet"
+    assert cached["meta"]["seq_len"] == 8  # the row of 5 tokens is skipped, longer rows are cut
+    assert cached["vpd"]["grid"] == plain["vpd"]["grid"]
+    assert cached["vpd"]["leakage"] == plain["vpd"]["leakage"]
+    for k in ("2", "alive"):
+        assert cached["random"][k]["grid"] == plain["random"][k]["grid"]
+    assert cached["vpd"]["grid"]["unmasked/delta=one"]["kl"]["mean"] == pytest.approx(0.0, abs=1e-4)
+
+    runs = collect.parse(log)
+    assert json.loads(runs["real_eval"]["results.json"]) == cached
+    assert json.loads(runs["real_eval_partial"]["vpd_partial.json"])["n_groups"] == 2
+
+    # the model page's delta part builds from this results file
+    from delta_leakage import report_real
+
+    parts = report_real.build_delta(cached)
+    assert len(parts["findings"]) >= 5 and "<svg" in parts["html"] and "| Matrix |" in parts["md"]
+    assert all("nan" not in f for f in parts["findings"][:3])

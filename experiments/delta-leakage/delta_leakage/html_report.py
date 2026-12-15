@@ -527,6 +527,7 @@ circle.ring{stroke:var(--surface);stroke-width:2}
 .fill{stroke:none}
 .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .line.thin{stroke-width:1.5;opacity:.85}
+.line.cleanref{stroke:var(--ink-2);stroke-width:1.5;stroke-dasharray:2 4}
 .whisker{stroke-width:2;opacity:.45;stroke-linecap:round}
 .hit{fill:transparent;stroke:none;cursor:default;outline:none}
 .hit:focus-visible{stroke:var(--ink);stroke-width:1.5}
@@ -534,6 +535,7 @@ circle.ring{stroke:var(--surface);stroke-width:2}
 .legend li{display:flex;align-items:center;gap:7px}
 .sw{width:10px;height:10px;border-radius:50%;display:inline-block}
 .sw.s1{background:var(--s1)} .sw.s2{background:var(--s2)} .sw.s3{background:var(--s3)}
+.sw.dash{width:16px;height:0;border-radius:0;border-top:2px dotted var(--ink-2)}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:.84rem;font-variant-numeric:tabular-nums}
 th,td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
@@ -541,7 +543,7 @@ td{white-space:nowrap}
 th:first-child{text-align:left}
 tr:first-child th{font-weight:600;color:var(--ink-2);font-size:.78rem;border-bottom:1px solid var(--base);vertical-align:bottom}
 th[scope=row]{font-weight:500;min-width:150px}
-td.muted{color:var(--ink-2)}
+td.muted,.muted{color:var(--ink-2)}
 sup{font-size:.7em}
 dl{margin:0;display:grid;grid-template-columns:minmax(120px,max-content) 1fr;gap:8px 18px;font-size:.92rem}
 dt{font-family:var(--font-mono);font-size:.82rem;color:var(--ink-2);padding-top:2px}
@@ -568,8 +570,8 @@ addEventListener('scroll',hide,{passive:true});
 
 # The first limit depends on whether results from the 4-layer model are part of the report.
 MODEL_LIMIT = {
-    "text": "The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer language "
-    "model (run s-55ea3f9b) have not been run; nothing here is evidence about that model."
+    "text": "The toy measures squared error on one linear map; nothing on this page is evidence about the 4-layer "
+    "language model (run s-55ea3f9b), which is reported on its own page, as are the noise conditions."
 }
 MODEL_LIMIT_WITH_RESULTS = (
     "The toy measures squared error on one linear map. On the 4-layer language model (run s-55ea3f9b) only the comparison "
@@ -578,6 +580,48 @@ MODEL_LIMIT_WITH_RESULTS = (
     "validation shard (separate token positions for fitting and for evaluation), a processor, and no bf16 autocast, and the "
     "closed form is fitted per matrix on the inputs of the unmodified model."
 )
+
+
+def page_shell(*, title: str, search: str, status: str, h1: str, lede: str, body: str, footer: str) -> str:
+    """The frame every page of the study shares: head, style sheet, header, footer, tooltip script.
+
+    ``h1``, ``lede``, ``body`` and ``footer`` are HTML; ``title``, ``search`` and ``status`` are text.
+    """
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(title)}</title>
+<meta name="claude:search" content="{esc(search)}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap" rel="stylesheet">
+<style>{CSS}</style>
+</head>
+<body>
+<main>
+<header>
+  <span class="status">{esc(status)}</span>
+  <h1>{h1}</h1>
+  <p class="lede">{lede}</p>
+</header>
+{body}
+<footer>{footer}</footer>
+</main>
+<div id="tip" role="status"></div>
+<script>{JS}</script>
+</body>
+</html>
+"""
+
+
+def findings_html(finds: list[str]) -> str:
+    """The numbered findings list; the first sentence of each finding is its heading."""
+    items = []
+    for t in finds:
+        head, _, rest = t.partition(". ")
+        items.append(f"<li><b>{esc(head)}.</b> {rich(rest)}</li>")
+    return f'<ol class="findings">{"".join(items)}</ol>'
 
 
 def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extra: tuple[list[str], str, str] | None = None) -> str:
@@ -606,10 +650,6 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extr
         ]
     )
 
-    def finding_html(t: str) -> str:
-        head, _, rest = t.partition(". ")
-        return f"<li><b>{esc(head)}.</b> {rich(rest)}</li>"
-
     train_legend = legend([group_label(g) for g in groups])
     l0 = chart_training(runs, "l0/0.1_lin", "Components active per input during training", False, a["p"] * 300, "g3t")
     loss = chart_training(runs, "loss/StochasticReconLoss", "Stochastic reconstruction loss during training", True, None, "g4t")
@@ -625,27 +665,24 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extr
     pending_html = "".join(f"<li>{esc(p)}</li>" for p in pending)
     scope = f"{n} seed{'s' if n > 1 else ''} of the {group_label(main_group)}"
 
-    return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Delta matrix toy study</title>
-<meta name="claude:search" content="Research report on the delta matrix of a parameter decomposition (VPD) trained on a toy 500 by 500 weight matrix of exact rank 300. It shows how reconstruction error changes when the delta is removed or held at causal importance 1 under causal-importance, stochastic and adversarial masks, the leakage of the components and of the delta, and a baseline of random rank-1 components. Charts with matching tables, light and dark themes.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap" rel="stylesheet">
-<style>{CSS}</style>
-</head>
-<body>
-<main>
-<header>
-  <span class="status">{esc(status)}</span>
-  <h1>The delta matrix in a toy parameter decomposition</h1>
-  <p class="lede">A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A<sub>c</sub>B<sub>c</sub> + Δ with
-  the reference VPD code. The study asks what the delta Δ contributes: how the output error changes when Δ is removed
-  or held at causal importance 1, and how much of WX each term carries.</p>
-</header>
-
+    search = (
+        "Research report on the delta matrix of a parameter decomposition (VPD) trained on a toy 500 by 500 weight matrix "
+        "of exact rank 300. It shows how reconstruction error changes when the delta is removed or held at causal "
+        "importance 1 under causal-importance, stochastic and adversarial masks, the leakage of the components and of the "
+        "delta, a baseline of random rank-1 components, and the recovered rank against the closed-form sRSPD. Charts with "
+        "matching tables, light and dark themes."
+    )
+    lede = (
+        "A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A<sub>c</sub>B<sub>c</sub> + Δ with the "
+        "reference VPD code. The study asks what the delta Δ contributes: how the output error changes when Δ is removed "
+        "or held at causal importance 1, and how much of WX each term carries."
+    )
+    footer = (
+        "Generated by <code>delta_leakage.html_report</code> from the <code>results.json</code> and "
+        f"<code>metrics.jsonl</code> of {len(runs)} run{'s' if len(runs) > 1 else ''}; reference code "
+        "<code>goodfire-ai/param-decomp</code> at tag <code>vpd-paper</code>."
+    )
+    body = f"""
 <section aria-label="Headline numbers">
   <div class="tiles">{tiles}</div>
   <p class="sub" style="color:var(--ink-2);font-size:.85rem">Mean across {scope}; inputs are sparse non-negative
@@ -654,7 +691,7 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extr
 
 <section>
   <h2>Findings</h2>
-  <ol class="findings">{''.join(finding_html(t) for t in finds)}</ol>
+  {findings_html(finds)}
 </section>
 
 <section>
@@ -730,15 +767,9 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extr
   </ul>
 </section>
 
-<footer>Generated by <code>delta_leakage.html_report</code> from the <code>results.json</code> and
-<code>metrics.jsonl</code> of {len(runs)} run{'s' if len(runs) > 1 else ''}; reference code
-<code>goodfire-ai/param-decomp</code> at tag <code>vpd-paper</code>.</footer>
-</main>
-<div id="tip" role="status"></div>
-<script>{JS}</script>
-</body>
-</html>
 """
+    return page_shell(title="Delta matrix toy study", search=search, status=status,
+                      h1="The delta matrix in a toy parameter decomposition", lede=lede, body=body, footer=footer)  # fmt: skip
 
 
 def build_md(runs: list[dict[str, Any]], dirs: list[Path], status: str, pending: list[str], extra: tuple[list[str], str, str] | None = None) -> str:
@@ -793,6 +824,8 @@ def main() -> None:
         groups = list(dict.fromkeys(r["group"] for r in runs))
         main_group = max(groups, key=lambda g: (sum(r["group"] == g for r in runs), g[0] == "tms", -g[1]))
         cf = json.loads(args.closed_form.read_text()) if args.closed_form else None
+        if cf and not args.noise:  # the noise conditions have their own page (delta_leakage.pages noise)
+            cf = {**cf, "conditions": {"clean": cf["conditions"]["clean"]}}
         extra = report_extra.build(
             load_runs(args.sweep), load_runs(args.noise), cf, [r for r in runs if r["group"] == main_group]
         )

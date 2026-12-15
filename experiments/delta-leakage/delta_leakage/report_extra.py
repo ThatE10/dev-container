@@ -396,4 +396,246 @@ def build(sweep: list[dict[str, Any]], noise: list[dict[str, Any]], cf: dict[str
     return extra_findings(sweep, noise, cf, true_rank), "".join(html), "\n".join(md)
 
 
-__all__ = ["build", "num"]
+# --------------------------------------------------------------------------------------
+# the noise page: sparsity sweep of VPD inside every noise condition, beside the closed form
+
+NOISE_LEVELS = (0.01, 0.1, 0.3)
+
+
+def _cond(r: dict[str, Any]) -> str:
+    a = r["r"]["args"]
+    return noise_key(a.get("matrix_noise", 0.0), a.get("input_noise", 0.0))
+
+
+def by_condition(runs: list[dict[str, Any]]) -> dict[str, dict[float, dict[str, Any]]]:
+    """``{condition: {sparsity coefficient: run}}``, conditions in the order of the noise levels."""
+    order = ["clean"] + [noise_key(m, 0.0) for m in NOISE_LEVELS] + [noise_key(m, m) for m in NOISE_LEVELS]
+    out: dict[str, dict[float, dict[str, Any]]] = {}
+    for r in runs:
+        out.setdefault(_cond(r), {})[r["r"]["args"]["importance_coeff"]] = r
+    return {k: dict(sorted(out[k].items())) for k in sorted(out, key=lambda k: order.index(k) if k in order else 99)}
+
+
+def exact_range(runs: dict[float, dict[str, Any]], true_rank: int) -> tuple[float, float, int] | None:
+    """Smallest and largest tested coefficient with exactly ``true_rank`` alive, and how many such."""
+    exact = [c for c, r in runs.items() if r["r"]["recovery"]["n_alive"] == true_rank]
+    return (min(exact), max(exact), len(exact)) if exact else None
+
+
+def chart_noise_sweep(conds: dict[str, dict[float, dict[str, Any]]], clean: dict[float, dict[str, Any]],
+                      input_noise: bool, true_rank: int, uid: str) -> str:  # fmt: skip
+    """Alive components against the sparsity coefficient: one line per noise level, clean dotted."""
+    left, right, top, bottom = 48, 350, 16, 220
+    keys = [noise_key(m, m if input_noise else 0.0) for m in NOISE_LEVELS]
+    cs = sorted({c for k in keys for c in conds.get(k, {})} | set(clean))
+    lo, hi = math.floor(math.log10(min(cs))), math.ceil(math.log10(max(cs)))
+
+    def xpos(c: float) -> float:
+        return left + (math.log10(c) - lo) / max(hi - lo, 1) * (right - left)
+
+    what = "matrix and input noise" if input_noise else "matrix noise"
+    parts = [f'<svg viewBox="0 0 372 262" role="img" aria-labelledby="{uid}" class="chart small"><title id="{uid}">'
+             f"VPD alive components against sparsity coefficient under {what}</title>"]  # fmt: skip
+    frame, ypos = _frame(left, right, top, bottom, 500, [0, 100, 200, 300, 400, 500])
+    parts += frame
+    for e in range(lo, hi + 1):
+        parts.append(f'<text class="tick" x="{xpos(10.0**e):.1f}" y="{bottom + 18}" text-anchor="middle">1e{e}</text>')
+    parts.append(f'<text class="axis" x="{(left + right) / 2:.0f}" y="{bottom + 38}" text-anchor="middle">sparsity coefficient (logarithmic)</text>')
+    if clean:
+        pts = " ".join(f"{xpos(c):.1f},{ypos(min(r['r']['recovery']['n_alive'], 500)):.1f}" for c, r in clean.items())
+        parts.append(f'<polyline class="line cleanref" points="{pts}"/>')
+    for i, k in enumerate(keys):
+        runs = conds.get(k, {})
+        if not runs:
+            continue
+        pts = [(xpos(c) + (i - 1) * 3, ypos(r["r"]["recovery"]["n_alive"]), c, r["r"]["recovery"]["n_alive"]) for c, r in runs.items()]
+        parts.append(f'<polyline class="s{i + 1} line thin" points="{" ".join(f"{x:.1f},{y:.1f}" for x, y, _, _ in pts)}"/>')
+        parts += [dot(x, y, i + 1, f"{k}, sparsity coefficient {c:g}: {n} alive components") for x, y, c, n in pts]
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def _by_coeff_table(conds: dict[str, dict[float, dict[str, Any]]], fn, first: str) -> Table:
+    cs = sorted({c for runs in conds.values() for c in runs})
+    head = [first] + [k[0].upper() + k[1:] for k in conds]
+    rows = [[coeff_label(c)] + [fn(conds[k][c]) if c in conds[k] else "" for k in conds] for c in cs]
+    return head, rows
+
+
+def _cos(r: dict[str, Any]) -> float:
+    v = r["r"]["recovery"].get("matched_cosine_mean")
+    return float("nan") if v is None or r["r"]["recovery"]["n_alive"] == 0 else v
+
+
+def table_noise_summary(conds: dict[str, dict[float, dict[str, Any]]], cf: dict[str, Any] | None, true_rank: int) -> Table:
+    head = ["Condition", f"VPD: coefficients returning exactly {true_rank}", "VPD: width of that range (decades)",
+            "VPD: coefficients tested", "VPD: highest matched cosine (at coefficient)",
+            f"Closed form: range of λ returning {true_rank} (decades)", "Closed form: singular values above the rounding floor"]  # fmt: skip
+    rows = []
+    for k, runs in conds.items():
+        ex = exact_range(runs, true_rank)
+        ok = {c: _cos(r) for c, r in runs.items() if not math.isnan(_cos(r))}
+        best = max(ok, key=ok.get) if ok else None
+        cf_d = cf_n = ""
+        if cf and k in cf["conditions"]:
+            es = list(cf["conditions"][k]["seeds"].values())
+            cf_d = f"{_mean(es, lambda e: decades(*e['true_rank_interval'])):.1f}"
+            cf_n = ", ".join(str(e["rank_above_rounding_floor"]) for e in es)
+        rows.append([
+            k[0].upper() + k[1:],
+            "none" if ex is None else (f"{ex[0]:g}" if ex[0] == ex[1] else f"{ex[0]:g} to {ex[1]:g}") + f" ({ex[2]} of {len(runs)})",
+            "" if ex is None else f"{math.log10(ex[1] / ex[0]):.1f}", str(len(runs)),
+            "" if best is None else f"{ok[best]:.4f} ({best:g})", cf_d, cf_n,
+        ])  # fmt: skip
+    return head, rows
+
+
+def noise_findings(conds: dict[str, dict[float, dict[str, Any]]], at_default: list[dict[str, Any]],
+                   cf: dict[str, Any] | None, true_rank: int) -> list[str]:  # fmt: skip
+    out = []
+    noisy = {k: v for k, v in conds.items() if k != "clean"}
+    if noisy:
+        bits = []
+        for k, runs in conds.items():
+            ex = exact_range(runs, true_rank)
+            bits.append(f"{k}: " + ("none" if ex is None else f"{ex[0]:g}" if ex[0] == ex[1] else f"{ex[0]:g} to {ex[1]:g}"))
+        n_exact = sum(1 for runs in noisy.values() if exact_range(runs, true_rank))
+        small = [r["r"]["recovery"]["n_alive"] for runs in noisy.values() for c, r in runs.items() if c == min(runs)]
+        dead = sorted({c for runs in noisy.values() for c, r in runs.items() if r["r"]["recovery"]["n_alive"] == 0})
+        out.append(
+            f"Sparsity sweep of VPD under noise (500 components allotted, seed 0, 10,000 steps, {sum(len(v) for v in noisy.values())} "
+            f"trainings in {len(noisy)} noise conditions). A coefficient that returns exactly {true_rank} alive components exists in "
+            f"{n_exact} of {len(noisy)} noise conditions. Tested coefficients that return exactly {true_rank}: " + "; ".join(bits)
+            + f". At the smallest coefficient the noise conditions keep {min(small)} to {max(small)} components alive"
+            + (f"; every component dies at {' and '.join(f'{c:g}' for c in dead)} in at least one condition." if dead else ".")
+        )
+        cos_bits = []
+        for k, runs in noisy.items():
+            ok = {c: _cos(r) for c, r in runs.items() if not math.isnan(_cos(r))}
+            if ok:
+                best = max(ok, key=ok.get)
+                cos_bits.append(f"{k}: {ok[best]:.3f} at {best:g}")
+        if cos_bits:
+            out.append("Recovery of the true terms under noise. Highest mean matched cosine between the alive components and the "
+                       f"{true_rank} true rank-1 terms, with the coefficient that attains it: " + "; ".join(cos_bits) + ".")  # fmt: skip
+    if cf:
+        gaps = []
+        for k, cond in cf["conditions"].items():
+            es = list(cond["seeds"].values())
+            gaps.append(f"{k}: {_mean(es, lambda e: decades(*e['true_rank_interval'])):.1f}")
+        out.append(
+            f"Closed-form sRSPD without a retained set (COALA on W over the inputs; one SVD, no training). Width of the range of the "
+            f"rank penalty λ for which r* = #{{σ² > λ}} equals {true_rank}, in decades: " + "; ".join(gaps) + ". Matrix noise alone "
+            f"leaves the rank of W Xᵀ at {true_rank}, because the inputs span only {true_rank} directions; input noise makes W Xᵀ "
+            "full rank, and the range then narrows with the noise level."
+        )
+    if at_default:
+        bits, shares = [], []
+        for r in at_default:
+            nr = r["r"].get("noise_recovery") or {}
+            if nr:
+                bits.append(f"{_cond(r)}: {nr['noise_in_delta']:.2f}")
+                shares.append(nr["noise_in_delta"])
+        if bits:
+            verdict = ("The components carry more than half of the matrix noise in every condition" if max(shares) < 0.5 else
+                       "The delta holds more than half of the matrix noise in every condition" if min(shares) > 0.5 else
+                       "Which term carries most of the matrix noise depends on the condition")  # fmt: skip
+            out.append("Where the noise goes at sparsity coefficient 1e-05. Share of the perturbation σE held by the delta: "
+                       + "; ".join(bits) + ". A share of 1 would mean that the delta absorbs the whole perturbation; a share of 0 "
+                       f"that the components reproduce it. {verdict}; the table of that section gives the resulting error "
+                       "against the clean matrix.")  # fmt: skip
+        pairs = []
+        for r in at_default:
+            twin = conds.get(_cond(r), {}).get(r["r"]["args"]["importance_coeff"])
+            if twin is not None and twin is not r:
+                pairs.append((_cond(r), r["r"]["recovery"]["n_alive"], twin["r"]["recovery"]["n_alive"],
+                              _cos(r), _cos(twin)))  # fmt: skip
+        if pairs:
+            same = sum(1 for _, a, b, _, _ in pairs if a == b)
+            out.append(
+                f"Processor against graphics card. The six conditions at coefficient 1e-05 were trained twice with the same "
+                f"seed, once on processors and once on the card; the alive count agrees in {same} of {len(pairs)} conditions ("
+                + "; ".join(f"{k}: {a} and {b}, matched cosine {ca:.4f} and {cb:.4f}" for k, a, b, ca, cb in pairs) + ")."
+            )
+    return out
+
+
+def build_noise(nsweep: list[dict[str, Any]], at_default: list[dict[str, Any]], clean_sweep: list[dict[str, Any]],
+                cf: dict[str, Any] | None, clean_main: list[dict[str, Any]], true_rank: int = 300) -> dict[str, Any]:  # fmt: skip
+    """The noise page's parts: ``findings`` (texts), ``tiles`` (label, value, detail), ``html``, ``md``.
+
+    ``nsweep``: the sweep runs under noise; ``at_default``: the six earlier runs at coefficient
+    1e-5; ``clean_sweep``: the sweep without noise (reference); ``cf``: ``srspd_closed_form.json``.
+    """
+    at_default = sorted(at_default, key=lambda r: (r["r"]["args"].get("input_noise", 0) > 0, r["r"]["args"].get("matrix_noise", 0)))
+    conds = by_condition([*clean_sweep, *nsweep] if nsweep else [*clean_sweep, *at_default])
+    clean = conds.get("clean", {})
+    noisy = {k: v for k, v in conds.items() if k != "clean"}
+    html: list[str] = []
+    md: list[str] = []
+
+    html.append('<section><h2>Sparsity sweep of VPD under noise</h2><div class="card"><p class="sub">VPD is given 500 '
+                "components for a 500 × 500 matrix whose signal has rank 300; its sparsity coefficient is varied inside every "
+                "noise condition (seed 0, 10,000 steps). A component is alive when its causal importance exceeds 0.1 on some "
+                "held-out input. The dotted line is the sweep without noise. Dots of the three noise levels are offset "
+                "sideways by a few pixels so that equal values stay visible.</p>"
+                + legend([f"{m * 100:g}% noise" for m in NOISE_LEVELS]).replace("</ul>", '<li><span class="sw dash"></span>no noise</li></ul>')
+                + '<div class="pair">'
+                + f"<div><h3>Matrix noise</h3>{chart_noise_sweep(conds, clean, False, true_rank, 'gn1')}</div>"
+                + f"<div><h3>Matrix and input noise</h3>{chart_noise_sweep(conds, clean, True, true_rank, 'gn2')}</div></div>")  # fmt: skip
+    md.append("## Sparsity sweep of VPD under noise\n")
+    tables = [
+        ("Alive components by sparsity coefficient", _by_coeff_table(conds, lambda r: str(r["r"]["recovery"]["n_alive"]), "Sparsity coefficient")),
+        ("Mean matched cosine to the 300 true terms", _by_coeff_table(conds, lambda r: "–" if math.isnan(_cos(r)) else f"{_cos(r):.4f}", "Sparsity coefficient")),
+        ("E<sub>comp</sub>: what the components alone miss of the noisy matrix's output", _by_coeff_table(conds, lambda r: num_html(r["r"]["vpd"]["leakage"]["E_comp"]), "Sparsity coefficient")),
+        ("Share of the noise held by the delta", _by_coeff_table(noisy, lambda r: f"{r['r']['noise_recovery']['noise_in_delta']:.3f}" if r["r"].get("noise_recovery") else "", "Sparsity coefficient")),
+        ("Component sum against the clean matrix (output error on clean inputs)", _by_coeff_table(noisy, lambda r: num_html(r["r"]["noise_recovery"]["components_vs_clean_rel_mse"]) if r["r"].get("noise_recovery") else "", "Sparsity coefficient")),
+    ]  # fmt: skip
+    for title, t in tables:
+        if t[1] and len(t[0]) > 1:
+            html.append(f"<h3>{title}</h3>" + html_table(t))
+            md.append(f"{title}:\n\n" + md_table(t) + "\n")
+    html.append("</div></section>")
+
+    t = table_noise_summary(conds, cf, true_rank)
+    html.append('<section><h2>Range of the penalty that returns rank 300</h2><div class="card"><p class="sub">VPD\'s sparsity '
+                "coefficient and the closed form's rank penalty λ are different quantities, so only the width of the range "
+                "that returns 300 is comparable. VPD is tested on a grid of half-decade steps, so its widths are lower bounds "
+                "with that resolution; the closed form's range is exact (the gap between the 300th and 301st squared singular "
+                "values of W Xᵀ).</p>" + html_table(t))  # fmt: skip
+    md.append("## Range of the penalty that returns rank 300\n\n" + md_table(t) + "\n")
+    if cf and len(cf["conditions"]) > 1:
+        html.append("<h3>Closed form: range of the rank penalty that returns rank 300</h3>"
+                    f'<div class="chartwrap">{chart_gap(cf["conditions"], true_rank)}</div>')  # fmt: skip
+        t = table_noise_cf(cf, true_rank)
+        html.append(html_table(t))
+        md.append("Closed form (per-seed values separated by commas; metrics at rank 300 from seed 0 under noise):\n\n" + md_table(t) + "\n")
+    html.append("</div></section>")
+
+    if at_default:
+        t = table_noise_vpd(at_default, clean_main)
+        html.append('<section><h2>Where the noise goes at one coefficient</h2><div class="card"><p class="sub">The six runs at '
+                    "sparsity coefficient 1e-05 (seed 0, trained on processors) under the full set of metrics of the clean toy. "
+                    "All errors are measured against the noisy W, the matrix being decomposed, except the two columns that "
+                    "compare with the clean matrix on clean inputs.</p>" + html_table(t) + "</div></section>")  # fmt: skip
+        md.append("## Where the noise goes at one coefficient (1e-05, seed 0)\n\n" + md_table(t) + "\n")
+
+    tiles: list[tuple[str, str, str]] = []
+    if noisy:
+        n_exact = sum(1 for runs in noisy.values() if exact_range(runs, true_rank))
+        tiles.append(("VPD trainings under noise", str(sum(len(v) for v in noisy.values())), f"{len(noisy)} conditions, seed 0"))
+        tiles.append((f"Noise conditions with a coefficient returning exactly {true_rank}", f"{n_exact} of {len(noisy)}", "VPD, 500 components allotted"))
+        worst = noise_key(NOISE_LEVELS[-1], NOISE_LEVELS[-1])
+        ex = exact_range(noisy.get(worst, {}), true_rank)
+        if worst in noisy:
+            tiles.append(("VPD range returning 300, matrix and input noise 30%", "none" if ex is None else f"{math.log10(ex[1] / ex[0]):.1f} decades",
+                          "" if ex is None else f"coefficients {ex[0]:g} to {ex[1]:g}"))  # fmt: skip
+    if cf:
+        for k in ("clean", noise_key(NOISE_LEVELS[-1], NOISE_LEVELS[-1])):
+            if k in cf["conditions"]:
+                es = list(cf["conditions"][k]["seeds"].values())
+                tiles.append((f"Closed-form λ range returning 300, {k}", f"{_mean(es, lambda e: decades(*e['true_rank_interval'])):.1f} decades", "exact, from one SVD"))
+    return {"findings": noise_findings(conds, at_default, cf, true_rank), "tiles": tiles, "html": "".join(html), "md": "\n".join(md)}
+
+
+__all__ = ["build", "build_noise", "num"]

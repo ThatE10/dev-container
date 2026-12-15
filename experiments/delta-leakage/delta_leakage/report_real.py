@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from delta_leakage.html_report import dot, esc, legend, num, num_html
+from delta_leakage.html_report import POLICIES, dot, esc, legend, num, num_html
 from delta_leakage.report_extra import Table, html_table, md_table
 
 FLOOR = 1e-8  # left edge of the leakage axis; smaller values are drawn on it
@@ -225,3 +225,243 @@ def build(real: dict[str, Any]) -> tuple[list[str], str, str]:
         md.append(f"{title}:\n\n" + md_table(t) + "\n")
     html.append("</div></section>")
     return real_findings(real, scope), "".join(html), "\n".join(md)
+
+
+# --------------------------------------------------------------------------------------
+# the delta grid on the language model (``results.json`` of ``delta_leakage.real_eval``)
+
+LM_MODES = (
+    ("unmasked", "All components on"),
+    ("rounded_masked", "Rounded causal-importance masks"),
+    ("ci_masked", "Causal-importance masks"),
+    ("stoch_masked", "Stochastic masks"),
+    ("adversarial", "Adversarial masks, shared across the group"),
+    ("random_masked", "Uniform random masks"),
+    ("zero_masked", "All components off"),
+)
+CE_FLOOR = 1e-3  # left edge of the cross-entropy-increase axis (nats per token)
+
+
+def gcell(grid: dict[str, Any], mode: str, policy: str, metric: str = "ce") -> dict[str, float] | None:
+    return grid.get(f"{mode}/delta={policy}", {}).get(metric)
+
+
+def pm(v: dict[str, float] | None, digits: int = 4) -> str:
+    if v is None:
+        return ""
+    sem = v.get("sem")
+    tail = "" if sem is None or math.isnan(sem) else f" ± {sem:.{digits}f}"
+    return f"{v['mean']:.{digits}f}{tail}"
+
+
+def chart_delta_grid(grid: dict[str, Any]) -> str:
+    """Dot plot on a log axis: cross-entropy increase over the unmodified model, one row per mask
+    mode and one lane per delta policy."""
+    left, right, top, row_h = 268, 740, 34, 46
+    base = grid["target"]["ce"]["mean"]
+    incs = [v["ce"]["mean"] - base for k, v in grid.items() if k != "target" and "ce" in v]
+    lo, hi = math.log10(CE_FLOOR), math.ceil(math.log10(max(max(incs), 1.0)) * 4) / 4 + 0.1
+    height = top + row_h * len(LM_MODES) + 52
+
+    def xpos(v: float) -> float:
+        return left + (math.log10(v) - lo) / (hi - lo) * (right - left)
+
+    parts = [f'<svg viewBox="0 0 760 {height}" role="img" aria-labelledby="rd1" class="chart"><title id="rd1">'
+             "Cross-entropy increase over the unmodified model by mask mode and delta policy</title>"]  # fmt: skip
+    for e in range(int(lo), int(math.floor(hi)) + 1):
+        x = xpos(10.0**e)
+        label = f"{10.0**e:g}" if e > int(lo) else f"≤ {CE_FLOOR:g}"
+        parts.append(f'<line class="grid" x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{height - 46}"/>')
+        parts.append(f'<text class="tick" x="{x:.1f}" y="{height - 30}" text-anchor="middle">{label}</text>')
+    parts.append(f'<text class="axis" x="{(left + right) / 2:.0f}" y="{height - 8}" text-anchor="middle">'
+                 "cross-entropy increase over the unmodified model, nats per token (logarithmic)</text>")  # fmt: skip
+    for i, (mode, label) in enumerate(LM_MODES):
+        y0 = top + row_h * i + row_h / 2
+        if i:
+            parts.append(f'<line class="rowline" x1="0" x2="{right}" y1="{y0 - row_h / 2:.1f}" y2="{y0 - row_h / 2:.1f}"/>')
+        parts.append(f'<text class="rowlabel" x="{left - 14}" y="{y0 + 4:.1f}" text-anchor="end">{esc(label)}</text>')
+        for j, (policy, plabel) in enumerate(POLICIES):
+            v = gcell(grid, mode, policy)
+            if v is None:
+                continue
+            inc = v["mean"] - base
+            y = y0 + (j - 1) * 11
+            tip = f"{label} · {plabel}: cross-entropy {v['mean']:.4f}, {inc:+.4f} over the unmodified model"
+            if inc < CE_FLOOR:
+                parts.append(f'<path class="s{j + 1} fill" d="M{left + 2},{y:.1f} l9,-5 v10 z"/>')
+                parts.append(f'<circle class="hit" cx="{left + 6}" cy="{y:.1f}" r="12" tabindex="0" data-tip="{esc(tip)}"/>')
+                parts.append(f'<text class="note" x="{left + 18}" y="{y + 4:.1f}">{inc:+.4f} (off scale)</text>'.replace("-", "−"))
+                continue
+            parts.append(dot(xpos(inc), y, j + 1, tip))
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def table_delta_grid(grid: dict[str, Any], metric: str) -> Table:
+    head = ["Mask mode"] + [p for _, p in POLICIES]
+    rows = [["Unmodified model", pm(grid["target"].get(metric)), "", ""]] if metric == "ce" else []
+    for mode, label in LM_MODES:
+        cells = [pm(gcell(grid, mode, policy, metric)) for policy, _ in POLICIES]
+        if any(cells):
+            rows.append([esc(label)] + [c or ('<span class="muted">same as Δ removed</span>' if i == 2 else "") for i, c in enumerate(cells)])
+    return head, rows
+
+
+def table_delta_leakage(leak: dict[str, Any]) -> Table:
+    head = ["Matrix", "E<sub>comp</sub> (components alone)", "E<sub>Δ</sub> (delta alone)", "Cross term",
+            "‖Δ‖²<sub>F</sub> / ‖W‖²<sub>F</sub>"]  # fmt: skip
+    rows = [[esc(short(n)), num_html(m["E_comp"]), num_html(m["E_delta"]), num_html(m["cross"]), num_html(m["delta_frob_ratio"])]
+            for n, m in leak.items()]  # fmt: skip
+    return head, rows
+
+
+def _k_label(spec: str, entry: dict[str, Any]) -> str:
+    used = entry.get("k_used")
+    if isinstance(used, dict):
+        vals = list(used.values())
+        if len(set(vals)) == 1:
+            return f"{vals[0]}"
+        name = {"alive": "alive count of each matrix", "max": "full rank of each matrix"}.get(spec, spec)
+        return f"{name} ({min(vals)} to {max(vals)}, sum {sum(vals):,})"
+    return str(used if used is not None else spec)
+
+
+def table_delta_random(random: dict[str, Any]) -> Table:
+    head = ["K (random rank-1 terms per matrix)", "E<sub>rand</sub>: Rand(1…K) alone, mean over matrices (range)",
+            "E<sub>Δ</sub>: Δ<sub>rand</sub> alone, mean over matrices", "Rand(1…K) on, Δ<sub>rand</sub> removed",
+            "Rand(1…K) off, Δ<sub>rand</sub> present", "Stochastic masks, Δ<sub>rand</sub> removed",
+            "Stochastic masks, Δ<sub>rand</sub> present", "Adversarial masks, Δ<sub>rand</sub> removed",
+            "Adversarial masks, Δ<sub>rand</sub> present"]  # fmt: skip
+    rows = []
+    for spec, e in random.items():
+        g, ls = e["grid"], e["leakage_summary"]
+        c = lambda mode, pol: pm(gcell(g, mode, pol))  # noqa: E731
+        rows.append([_k_label(spec, e),
+                     f"{num_html(ls['E_comp']['mean'])} ({num_html(ls['E_comp']['min'])} to {num_html(ls['E_comp']['max'])})",
+                     num_html(ls["E_delta"]["mean"]), c("unmasked", "zero"), c("zero_masked", "one"),
+                     c("stoch_masked", "zero"), c("stoch_masked", "one"), c("adversarial", "zero"), c("adversarial", "one")])  # fmt: skip
+    return head, rows
+
+
+def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None) -> list[str]:
+    vpd, meta = res["vpd"], res["meta"]
+    grid, leak = vpd["grid"], vpd["leakage"]
+    base = grid["target"]["ce"]["mean"]
+    ce = lambda mode, pol: (gcell(grid, mode, pol) or {}).get("mean")  # noqa: E731
+    kl = lambda mode, pol: (gcell(grid, mode, pol, "kl") or {}).get("mean")  # noqa: E731
+    tokens = vpd["n_groups"] * meta["group_sequences"] * meta["seq_len"]
+    out = [
+        f"The unmasked model without the delta. With every component on and the delta removed, the cross-entropy on held-out "
+        f"validation text is {ce('unmasked', 'zero'):.4f} nats per token against {base:.4f} for the unmodified model "
+        f"({ce('unmasked', 'zero') - base:+.4f}; KL to the unmodified model {num(kl('unmasked', 'zero'))}). With the delta present "
+        f"the components and the delta reproduce the model ({ce('unmasked', 'one'):.4f}; KL {num(kl('unmasked', 'one'))}). "
+        f"Measured on {vpd['n_groups']} groups of {meta['group_sequences']} sequences of {meta['seq_len']} tokens "
+        f"({tokens:,} token positions)."
+    ]
+    for mode, label in (("stoch_masked", "stochastic masks"), ("adversarial", "adversarial masks")):
+        z, o, d = ce(mode, "zero"), ce(mode, "one"), ce(mode, "default")
+        if z is None or o is None:
+            continue
+        ratio = (o - base) / (z - base) if z != base else float("nan")
+        extra = "" if d is None else f"; at the upstream default {d:.4f} ({d - base:+.4f})"
+        out.append(
+            f"The delta held at causal importance 1 under {label}. Cross-entropy {z:.4f} with the delta removed "
+            f"({z - base:+.4f} over the unmodified model) and {o:.4f} with the delta held at causal importance 1 ({o - base:+.4f})"
+            f"{extra}. Holding the delta at 1 multiplies the increase over the unmodified model by {ratio:.2f} relative to "
+            f"removing it."
+        )
+    cz, co = ce("ci_masked", "zero"), ce("ci_masked", "one")
+    rz, ro = ce("rounded_masked", "zero"), ce("rounded_masked", "one")
+    zz, zo = ce("zero_masked", "zero"), ce("zero_masked", "one")
+    out.append(
+        f"Fixed masks. Causal-importance masks: {cz:.4f} with the delta removed, {co:.4f} with it present; rounded masks: "
+        f"{rz:.4f} and {ro:.4f}. With every component off the cross-entropy is {zz:.4f} without the delta and {zo:.4f} with the "
+        f"delta alone, so the delta by itself recovers {(zz - zo) / (zz - base):.1%} of the distance between the ablated and the "
+        f"unmodified model."
+    )
+    ec, ed = [m["E_comp"] for m in leak.values()], [m["E_delta"] for m in leak.values()]
+    cr, fr = [m["cross"] for m in leak.values()], [m["delta_frob_ratio"] for m in leak.values()]
+    text = (
+        f"Leakage of each term per matrix ({len(leak)} matrices, inputs of the unmodified model). Components alone: E_comp "
+        f"between {num(min(ec))} and {num(max(ec))}; delta alone: E_Δ between {num(min(ed))} and {num(max(ed))}; cross term "
+        f"between {num(min(cr))} and {num(max(cr))}; the delta holds between {num(min(fr))} and {num(max(fr))} of ‖W‖²_F. "
+        f"On every matrix the output WX is carried by the components and not by ΔX."
+    )
+    if compare:
+        ratios = [leak[n]["E_comp"] / m["vpd"]["E_comp_eval"] for n, m in compare["matrices"].items() if n in leak and m["vpd"]["E_comp_eval"] > 0]
+        if ratios:
+            text += (f" Against the separate comparison job (other token positions, no autocast) the E_comp values agree within a "
+                     f"factor of {min(ratios):.2f} to {max(ratios):.2f}.")  # fmt: skip
+    out.append(text)
+    if res.get("random"):
+        bits = []
+        for spec, e in res["random"].items():
+            ls, g = e["leakage_summary"], e["grid"]
+            bits.append(f"K = {_k_label(spec, e)}: E_rand {num(ls['E_comp']['mean'])}, cross-entropy {gcell(g, 'unmasked', 'zero')['mean']:.4f} "
+                        f"with the random terms alone and {gcell(g, 'zero_masked', 'one')['mean']:.4f} with Δ_rand alone")  # fmt: skip
+        out.append("Random rank-1 baseline (top K singular terms of a Gaussian matrix rescaled to ‖W‖_F, causal importance 0, "
+                   "Δ_rand = W − Rand(1…K)); mean over matrices. " + "; ".join(bits) + f". Unmodified model: {base:.4f}.")  # fmt: skip
+    nc = vpd.get("not_converged_cells", {})
+    crit = vpd["criterion"]
+    sems = {k: v["ce"]["sem"] for k, v in grid.items() if "ce" in v and not math.isnan(v["ce"].get("sem", float("nan")))}
+    worst = max(sems, key=sems.get) if sems else None
+    largest = f" The largest standard error of a cross-entropy is {sems[worst]:.4f} nats ({worst.replace('/delta=', ', delta policy ')})." if worst else ""
+    out.append(
+        f"Convergence. The criterion (standard error of the cross-entropy at most {crit['rel_tol']:.0%} of the distance to the "
+        f"unmodified model, or {crit['abs_floor']} nats) "
+        + (f"is met by every cell after {vpd['n_groups']} groups." if vpd.get("converged") else
+           f"is not met by {len(nc)} of {len(grid)} cells after {vpd['n_groups']} groups (the limit was {crit['max_groups']}).")
+        + largest
+    )
+    return out
+
+
+def build_delta(res: dict[str, Any], compare: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The delta-grid part of the model page: ``findings``, ``tiles``, ``html``, ``md``."""
+    vpd, meta = res["vpd"], res["meta"]
+    grid = vpd["grid"]
+    base = grid["target"]["ce"]["mean"]
+    pgd = meta["pgd"]
+    args = meta["args"]
+    intro = (
+        f"The paper's decomposition (run s-55ea3f9b, step 400,000) of the 4-layer model (run t-9d2b8f02), all {len(vpd['leakage'])} "
+        f"decomposed matrices at once, on held-out validation text: {vpd['n_groups']} groups of {meta['group_sequences']} sequences "
+        f"of {meta['seq_len']} tokens. Stochastic rows average {args['n_stoch_samples']} mask draws per microbatch; adversarial rows "
+        f"take the worst of {args['n_pgd_restarts']} random initialisations of {pgd['n_steps']} sign-gradient steps of size "
+        f"{pgd['step_size']}, one adversary shared by each group, as the run's own evaluation configures it. Values are means over "
+        "groups ± the standard error between groups."
+    )
+    html = ['<section><h2>What the delta contributes: cross-entropy by mask mode and delta policy</h2><div class="card">'
+            f'<p class="sub">{intro}</p>' + legend([p for _, p in POLICIES])
+            + f'<div class="chartwrap">{chart_delta_grid(grid)}</div>']  # fmt: skip
+    md = ["## What the delta contributes: cross-entropy by mask mode and delta policy\n", intro + "\n",
+          f"Card: {meta.get('device', '')}; bf16 autocast: {meta.get('autocast_bf16')}; data: {meta.get('data', 'stream')}.\n"]  # fmt: skip
+    for title, t in (("Cross-entropy (nats per token)", table_delta_grid(grid, "ce")),
+                     ("KL divergence to the unmodified model (nats per token)", table_delta_grid(grid, "kl"))):  # fmt: skip
+        html.append(f"<h3>{title}</h3>" + html_table(t))
+        md.append(f"{title}:\n\n" + md_table(t).replace('<span class="muted">', "").replace("</span>", "") + "\n")
+    html.append('<p class="sub">The upstream default draws the delta mask uniformly from [0, 1] under stochastic masking and '
+                "gives it to the adversary under adversarial masking; in the fixed-mask rows upstream evaluates without the "
+                "delta.</p></div></section>")  # fmt: skip
+    t = table_delta_leakage(vpd["leakage"])
+    html.append('<section><h2>Leakage of each term, per matrix</h2><div class="card"><p class="sub">X are the inputs of each '
+                "matrix in the unmodified model's forward pass over the same token positions. E<sub>comp</sub> + "
+                "E<sub>Δ</sub> + cross term = 1 for every matrix.</p>" + html_table(t) + "</div></section>")  # fmt: skip
+    md.append("## Leakage of each term, per matrix\n\n" + md_table(t) + "\n")
+    if res.get("random"):
+        t = table_delta_random(res["random"])
+        n_g = next(iter(res["random"].values()))["n_groups"]
+        html.append('<section><h2>Random rank-1 baseline</h2><div class="card"><p class="sub">For every matrix a Gaussian matrix '
+                    "of the same shape is rescaled to ‖W‖<sub>F</sub>; its top K singular terms replace the trained components "
+                    "with causal importance 0, and Δ<sub>rand</sub> = W − Rand(1…K). Cross-entropy in nats per token on "
+                    f"{n_g} group{'s' if n_g > 1 else ''}; the unmodified model has {base:.4f}.</p>" + html_table(t) + "</div></section>")  # fmt: skip
+        md.append("## Random rank-1 baseline\n\n" + md_table(t) + "\n")
+    c = lambda mode, pol: gcell(grid, mode, pol)["mean"]  # noqa: E731
+    tiles = [
+        ("Unmodified model, cross-entropy", f"{base:.4f}", "nats per token, held-out validation text"),
+        ("All components on, delta removed", f"{c('unmasked', 'zero'):.4f}", f"{c('unmasked', 'zero') - base:+.4f} over the unmodified model".replace("-", "−")),
+        ("Stochastic masks: delta removed → delta at 1", f"{c('stoch_masked', 'zero'):.3f} → {c('stoch_masked', 'one'):.3f}", "cross-entropy"),
+    ]  # fmt: skip
+    if gcell(grid, "adversarial", "zero"):
+        tiles.append(("Adversarial masks: delta removed → delta at 1", f"{c('adversarial', 'zero'):.3f} → {c('adversarial', 'one'):.3f}", "cross-entropy"))
+    return {"findings": delta_findings(res, compare), "tiles": tiles, "html": "".join(html), "md": "\n".join(md)}

@@ -8,9 +8,13 @@ Reads everything from local files, so that it needs no Weights & Biases login:
   (``goodfire/spd/runs/t-9d2b8f02``: ``model_step_99999.pt`` or ``.safetensors``).
 
 Held-out data are loaded as upstream's training script loads its evaluation set (same dataset,
-split, context length and shuffle seed); a group is ``--group-sequences`` sequences, split into
-microbatches of ``--microbatch`` for memory. Groups are added until every reported
-cross-entropy has a standard error below the tolerance, or ``--max-groups``.
+split, context length and shuffle seed), or, with ``--data parquet:<file>``, read in file order
+from one local shard of the tokenised validation split. A group is ``--group-sequences``
+sequences, split into microbatches of ``--microbatch`` for memory. Groups are added until every
+reported cross-entropy has a standard error below the tolerance, or ``--max-groups``.
+
+The results are written to ``--out`` after every group and after every random baseline, and
+printed into the log as tagged lines (``delta_leakage.collect`` reads them back).
 
     python -m delta_leakage.real_eval --decomp-dir D --target-dir T --out OUT
 """
@@ -31,6 +35,7 @@ import yaml
 from torch import Tensor
 
 from delta_leakage import masked_eval as me
+from delta_leakage.collect import emit_run
 from delta_leakage.leakage import LeakageAccumulator, summarise
 from delta_leakage.random_baseline import random_components
 from delta_leakage.runner import run_until_converged
@@ -160,6 +165,44 @@ def group_iterator(
             group = []
 
 
+def parquet_groups(
+    path: str, microbatch: int, group_sequences: int, n_ctx: int, device: str
+) -> Iterator[list[Tensor]]:
+    """Groups of microbatches from one parquet shard of the tokenised dataset, in file order."""
+    from delta_leakage.layer_compare import parquet_batches  # imports this module in turn
+
+    assert group_sequences % microbatch == 0
+    group: list[Tensor] = []
+    for batch in parquet_batches(path, microbatch, n_ctx):
+        group.append(batch.to(device))
+        if len(group) * microbatch == group_sequences:
+            yield group
+            group = []
+
+
+def cached(prepare: me.PrepareFn, capacity: int) -> me.PrepareFn:
+    """``prepare`` with its last ``capacity`` results kept, keyed by the batch tensor itself.
+
+    The adversarial optimisation prepares every microbatch of a group again at every step; the
+    target forward pass and the causal importances do not depend on the masks, so they are
+    computed once per microbatch. ``capacity`` is the number of microbatches in a group, which
+    bounds the memory held.
+    """
+    store: dict[int, me.Prepared] = {}
+
+    def wrapped(batch: Any) -> me.Prepared:
+        hit = store.get(id(batch))
+        if hit is not None and hit.batch is batch:
+            return hit
+        while len(store) >= capacity:
+            store.pop(next(iter(store)))
+        store[id(batch)] = prepare(batch)
+        return store[id(batch)]
+
+    wrapped.clear = store.clear  # type: ignore[attr-defined]
+    return wrapped
+
+
 @torch.no_grad()
 def alive_counts(model: ComponentModel, group: list[Tensor], prepare: me.PrepareFn, threshold: float) -> dict[str, int]:
     """Per module, the number of components whose causal importance exceeds ``threshold`` at
@@ -193,6 +236,11 @@ def main() -> None:
     ap.add_argument("--alive-threshold", type=float, default=None,
                     help="default: the run's ci_alive_threshold")
     ap.add_argument("--skip-adversarial", action="store_true")
+    ap.add_argument("--data", default="stream",
+                    help="'stream' (upstream's loader) or 'parquet:<file>' (one local shard)")
+    ap.add_argument("--no-cache", action="store_true",
+                    help="prepare every microbatch again at every adversarial step")
+    ap.add_argument("--emit-name", default="real_eval", help="run name of the tagged log lines")
     args = ap.parse_args()  # fmt: skip
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -209,8 +257,25 @@ def main() -> None:
         pgd = PGDReconLossConfig(init="random", step_size=0.1, n_steps=20,
                                  mask_scope="shared_across_batch", coeff=None)  # fmt: skip
     modes = tuple(m for m in me.ALL_MODES if not (args.skip_adversarial and m == "adversarial"))
-    prepare = me.make_prepare(model, config.sampling)
-    groups = group_iterator(config, args.microbatch, group_sequences, args.device)
+    per_group = group_sequences // args.microbatch
+
+    def maybe_cached(fn: me.PrepareFn) -> me.PrepareFn:
+        return fn if args.no_cache else cached(fn, per_group)
+
+    prepare = maybe_cached(me.make_prepare(model, config.sampling))
+    if args.data == "stream":
+        groups = group_iterator(config, args.microbatch, group_sequences, args.device)
+    else:
+        assert args.data.startswith("parquet:"), args.data
+        task = config.task_config
+        assert isinstance(task, LMTaskConfig)
+        groups = parquet_groups(args.data[len("parquet:"):], args.microbatch, group_sequences,
+                                task.max_seq_len, args.device)  # fmt: skip
+
+    def save(results: dict[str, Any]) -> None:
+        text = json.dumps(results, indent=1)
+        (args.out / "results.json").write_text(text)
+        emit_run(args.emit_name, {"results.json": text})
 
     # ---- sanity gate: all components on with the delta on must reproduce the target ----
     first = next(groups)
@@ -227,7 +292,7 @@ def main() -> None:
             "max_abs_logit_difference": (out.float() - p.target_out.float()).abs().max().item(),
         }
         threshold = config.ci_alive_threshold if args.alive_threshold is None else args.alive_threshold
-        alive = alive_counts(model, first, prepare, threshold)
+        alive = alive_counts(model, first, me.make_prepare(model, config.sampling), threshold)
         del p, out
     log(f"[gate] {json.dumps(gate)}")
     assert gate["unmasked_with_delta_kl_to_target"] < 1e-3, "components + delta do not reproduce the target"
@@ -244,6 +309,8 @@ def main() -> None:
         "pgd": pgd.model_dump(mode="json"),
         "autocast_bf16": config.autocast_bf16,
         "device": torch.cuda.get_device_name(0) if args.device == "cuda" else "cpu",
+        "data": args.data if args.data == "stream" else "parquet:" + Path(args.data[8:]).name,
+        "microbatch": args.microbatch,
     }
 
     def chain() -> Iterator[list[Tensor]]:
@@ -258,25 +325,34 @@ def main() -> None:
                 kept.append(g)
             yield g
 
+    partial = args.out / "vpd_partial.json"
+
+    def log_group(msg: str) -> None:  # called once per finished group, after the partial is written
+        log(msg)
+        if partial.exists():
+            emit_run(args.emit_name + "_partial", {"vpd_partial.json": partial.read_text()})
+
     # ---- the trained decomposition ----
     vpd = run_until_converged(
         model, keeping(), prepare=prepare, score_fn=me.lm_score,
         reconstruction_loss=recon_loss_kl, sampling=config.sampling, pgd_config=pgd, metric="ce",
         min_groups=args.min_groups, max_groups=args.max_groups, rel_tol=args.rel_tol,
-        abs_floor=args.abs_floor, autocast=autocast, checkpoint_path=args.out / "vpd_partial.json",
-        log=log, rounding_threshold=0.0, n_stoch_samples=args.n_stoch_samples,
+        abs_floor=args.abs_floor, autocast=autocast, checkpoint_path=partial,
+        log=log_group, rounding_threshold=0.0, n_stoch_samples=args.n_stoch_samples,
         n_pgd_restarts=args.n_pgd_restarts, modes=modes,
     )  # fmt: skip
     vpd["leakage_summary"] = summarise(vpd["leakage"])
     vpd["fraction_ce_unrecovered"] = me.fraction_unrecovered(vpd["grid"])
     results: dict[str, Any] = {"meta": meta, "vpd": vpd, "random": {}}
-    (args.out / "results.json").write_text(json.dumps(results, indent=1))
+    save(results)
+    if not args.no_cache:
+        prepare.clear()  # type: ignore[attr-defined]
 
     # ---- random components ----
     random_modes = tuple(
         m for m in ("unmasked", "zero_masked", "stoch_masked", "adversarial") if m in modes
     )
-    zero_prepare = me.make_prepare(model, config.sampling, zero_ci=True)
+    zero_prepare = maybe_cached(me.make_prepare(model, config.sampling, zero_ci=True))
     trained = {n: c.V.detach().clone() for n, c in model.components.items()}
     for spec in args.random_k:
         if spec == "alive":
@@ -306,7 +382,7 @@ def main() -> None:
                 "seconds": time.time() - t0,
             }  # fmt: skip
         log(f"[random K={spec}] done in {time.time() - t0:.0f}s")
-        (args.out / "results.json").write_text(json.dumps(results, indent=1))
+        save(results)
 
     # the trained components must be back in place
     assert all(torch.equal(c.V, trained[n]) for n, c in model.components.items())
