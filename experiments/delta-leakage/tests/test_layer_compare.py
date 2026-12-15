@@ -67,7 +67,7 @@ def test_compare_matches_direct_leakage_and_the_closed_form_is_exact_at_full_ran
     assert abs(loss["target"]["kl"]) < 1e-7
     assert all(torch.isfinite(torch.tensor(v["ce"])) for v in loss.values())
     assert loss["vpd_components"]["kl"] > 0  # an untrained decomposition without its delta is not the target
-    assert set(res["verdict"]) == {
+    assert set(res["verdict"]) >= {
         "matrices", "closed_form_reaches_vpd_leakage_below_vpd_sum_rank",
         "closed_form_lower_leakage_at_alive_budget", "closed_form_lower_cross_entropy_at_alive_budget",
         "closed_form_reaches_vpd_ci_masked_leakage_within_alive_budget",
@@ -79,6 +79,13 @@ def test_compare_matches_direct_leakage_and_the_closed_form_is_exact_at_full_ran
         v = res["matrices"][n]["vpd"]
         assert abs(v["E_comp_alive_only_eval"] - v["E_comp_eval"]) < 1e-9 * max(1.0, v["E_comp_eval"])
     assert abs(loss["vpd_alive_components"]["ce"] - loss["vpd_components"]["ce"]) < 1e-6
+    # the same comparison at the second threshold: fewer components, each side given the same count
+    for n in names:
+        e = res["matrices"][n]["like_for_like_by_threshold"]["0.01"]
+        assert e["n_alive"] <= 6 and e["closed_form_rank"] == min(e["n_alive"], res["matrices"][n]["coala"]["max_rank"])
+        assert e["vpd_alive_only_E_comp_eval"] >= 0 and e["closed_form_E_comp_eval_at_count"] >= -1e-12
+    assert "closed_form_at_alive_budget_threshold_0.01" in loss and "vpd_alive_components_threshold_0.01" in loss
+    assert "closed_form_lower_leakage_than_alive_vpd_components_at_equal_count_threshold_0.01" in res["verdict"]
     assert "vpd_components_ci_masks" in loss and "closed_form_at_rank_matching_vpd_ci_masked_leakage" in loss
 
 

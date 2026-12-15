@@ -48,6 +48,9 @@ from param_decomp.models.component_model import ComponentModel
 
 LAM_REL = [1e-8, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 3e-2, 1e-1]
 ALIVE_THRESHOLDS = [0.0, 0.01, 0.1, 0.5]
+# The like-for-like comparison is repeated at these aliveness thresholds besides the run's own:
+# on the paper's model most components exceed 0 on some position, far fewer exceed 0.01.
+EXTRA_LIKE_FOR_LIKE_THRESHOLDS = [0.01]
 
 
 def layer_of(name: str) -> int | None:
@@ -273,6 +276,8 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
     factors_match: dict[str, tuple[Tensor, Tensor]] = {}
     factors_budget: dict[str, tuple[Tensor, Tensor]] = {}
     factors_ci: dict[str, tuple[Tensor, Tensor]] = {}
+    extra_factors: dict[float, dict[str, tuple[Tensor, Tensor]]] = {}
+    extra_masks: dict[float, dict[str, Tensor]] = {}
     for n in names:
         w = model.target_weight(n).detach()
         comp = model.components[n]
@@ -290,6 +295,21 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
                          (min(r_ci, cap), factors_ci)):  # fmt: skip
             a = u[:, :r]
             store[n] = (a.to(w), (a.T @ w64).to(w))
+        den_eval = quad(w64, g_eval.g[n])
+        rep["like_for_like_by_threshold"] = {}
+        for t in EXTRA_LIKE_FOR_LIKE_THRESHOLDS:
+            alive_t = peak[n] > t
+            r = min(int(alive_t.sum()), cap)
+            sel = alive_t.to(comp.V.device)
+            s_t = (comp.V[:, sel] @ comp.U[sel]).T.detach().double().cpu()
+            a = u[:, :r]
+            rep["like_for_like_by_threshold"][f"{t:g}"] = {
+                "n_alive": int(alive_t.sum()), "closed_form_rank": r,
+                "vpd_alive_only_E_comp_eval": quad(w64 - s_t, g_eval.g[n]) / den_eval,
+                "closed_form_E_comp_eval_at_count": quad(w64 - a @ (a.T @ w64), g_eval.g[n]) / den_eval,
+            }  # fmt: skip
+            extra_factors.setdefault(t, {})[n] = (a.to(w), (a.T @ w64).to(w))
+            extra_masks.setdefault(t, {})[n] = alive_t.float()
         v, c = rep["vpd"], rep["coala"]
         log(f"[matrix] {n}: VPD E_comp all on {v['E_comp_eval']:.4g} (alive {v['n_alive']}/{v['C']}, sum rank "
             f"{v['component_sum_rank']}/{c['max_rank']}), causal-importance masks {v['E_comp_ci_masks_eval']:.4g} "
@@ -307,6 +327,9 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
         "closed_form_at_alive_budget": {"masks": "ones", "factors": factors_budget},
         "closed_form_at_rank_matching_vpd_ci_masked_leakage": {"masks": "ones", "factors": factors_ci},
     }
+    for t in EXTRA_LIKE_FOR_LIKE_THRESHOLDS:
+        variants[f"vpd_alive_components_threshold_{t:g}"] = {"masks": extra_masks[t]}
+        variants[f"closed_form_at_alive_budget_threshold_{t:g}"] = {"masks": "ones", "factors": extra_factors[t]}
     loss = losses(model, prepare, evals, names, variants, log)
     out["loss_with_matrices_replaced"] = loss
     log(f"[loss] {json.dumps({k: round(v['ce'], 5) for k, v in loss.items()})}")
@@ -332,6 +355,13 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
         "closed_form_lower_leakage_at_components_per_position": sum(
             1 for m in ms if m["coala"]["E_comp_eval_at_components_per_position"] < m["vpd"]["E_comp_ci_masks_eval"]),
     }  # fmt: skip
+    for t in EXTRA_LIKE_FOR_LIKE_THRESHOLDS:
+        k = f"{t:g}"
+        out["verdict"][f"closed_form_lower_leakage_than_alive_vpd_components_at_equal_count_threshold_{k}"] = sum(
+            1 for m in ms if m["like_for_like_by_threshold"][k]["closed_form_E_comp_eval_at_count"]
+            < m["like_for_like_by_threshold"][k]["vpd_alive_only_E_comp_eval"])  # fmt: skip
+        out["verdict"][f"closed_form_lower_cross_entropy_than_alive_vpd_components_at_equal_count_threshold_{k}"] = (
+            loss[f"closed_form_at_alive_budget_threshold_{k}"]["ce"] < loss[f"vpd_alive_components_threshold_{k}"]["ce"])  # fmt: skip
     return out
 
 

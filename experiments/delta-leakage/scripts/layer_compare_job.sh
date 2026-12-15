@@ -4,8 +4,10 @@
 # Fetches the public files of the paper's 4-layer decomposition and of its target model,
 # installs the reference repository at the paper tag, compares the VPD components with the
 # closed-form sRSPD (COALA) on one transformer layer, and repeats the comparison on every layer
-# only if the closed form has the lower loss on that layer. No secret is read or printed here.
+# only if the closed form has the lower loss on that layer. With LAYERS set (for example
+# LAYERS=all) that comparison is run directly. No secret is read or printed here.
 set -euo pipefail
+export PYTHONUNBUFFERED=1
 
 LAYER=${LAYER:-1}
 FIT_BATCHES=${FIT_BATCHES:-24}
@@ -76,6 +78,12 @@ compare() {  # compare <layers> <output directory>
     --layers "$1" --out "$2" --data "parquet:$ROOT/data/val-00000-of-00012.parquet" \
     --microbatch "$MICROBATCH" --fit-batches "$FIT_BATCHES" --eval-batches "$EVAL_BATCHES"
 }
+if [ -n "${LAYERS:-}" ]; then  # the layers are given: no one-layer stage, no decision
+  say "comparison on layers: $LAYERS"
+  compare "$LAYERS" "$ROOT/out/$LAYERS"
+  say "done"
+  exit 0
+fi
 say "comparison on layer $LAYER"
 compare "$LAYER" "$ROOT/out/layer$LAYER"
 DECISION=$("$PY" - "$ROOT/out/layer$LAYER/layer_compare.json" <<'PYEOF'
