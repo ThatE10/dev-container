@@ -1,0 +1,986 @@
+[
+ {
+  "target": {
+   "ce": 2.6953729391098022,
+   "kl": -1.7740062890903019e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.7070429623126984,
+   "kl": 0.012230489403009415
+  },
+  "unmasked/delta=one": {
+   "ce": 2.6954842805862427,
+   "kl": 0.0006439758144551888
+  },
+  "ci_masked/delta=zero": {
+   "ce": 2.968644827604294,
+   "kl": 0.3438710868358612
+  },
+  "ci_masked/delta=one": {
+   "ce": 2.968498408794403,
+   "kl": 0.343907680362463
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.924392879009247,
+   "kl": 0.3139663562178612
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.9245003759860992,
+   "kl": 0.31399083510041237
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.309295296669006,
+   "kl": 6.5856223702430725
+  },
+  "random_masked/delta=one": {
+   "ce": 9.321136713027954,
+   "kl": 6.597277343273163
+  },
+  "zero_masked/delta=zero": {
+   "ce": 70.10390090942383,
+   "kl": 67.3457441329956
+  },
+  "zero_masked/delta=one": {
+   "ce": 70.1042709350586,
+   "kl": 67.34610843658447
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.8273422196507454,
+   "kl": 0.21960764238610864
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.8276252374053,
+   "kl": 0.21964546293020248
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.8267544358968735,
+   "kl": 0.21960763353854418
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.2856265604496,
+   "kl": 0.6449231952428818,
+   "adv_objective": 0.6449231877923012,
+   "ce_restart_mean": 3.270656943321228,
+   "kl_restart_mean": 0.6321052424609661,
+   "adv_objective_restart_mean": 0.6321052387356758
+  },
+  "adversarial/delta=one": {
+   "ce": 3.683643251657486,
+   "kl": 1.0462221205234528,
+   "adv_objective": 1.0462220050394535,
+   "ce_restart_mean": 3.5202867090702057,
+   "kl_restart_mean": 0.8842925317585468,
+   "adv_objective_restart_mean": 0.8842924665659666
+  },
+  "adversarial/delta=default": {
+   "ce": 3.3942485451698303,
+   "kl": 0.7533608227968216,
+   "adv_objective": 0.7533608078956604,
+   "ce_restart_mean": 3.3909021466970444,
+   "kl_restart_mean": 0.7466537766158581,
+   "adv_objective_restart_mean": 0.7466537579894066
+  }
+ },
+ {
+  "target": {
+   "ce": 2.7159022390842438,
+   "kl": -1.647130647153272e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.7269384562969208,
+   "kl": 0.011772565660066903
+  },
+  "unmasked/delta=one": {
+   "ce": 2.7160492837429047,
+   "kl": 0.0006325476060737856
+  },
+  "ci_masked/delta=zero": {
+   "ce": 2.9996760189533234,
+   "kl": 0.3524276129901409
+  },
+  "ci_masked/delta=one": {
+   "ce": 2.999469965696335,
+   "kl": 0.3524693474173546
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.9551411867141724,
+   "kl": 0.32133137807250023
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.9552733302116394,
+   "kl": 0.3214089646935463
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.404552698135376,
+   "kl": 6.650411367416382
+  },
+  "random_masked/delta=one": {
+   "ce": 9.416218280792236,
+   "kl": 6.661951541900635
+  },
+  "zero_masked/delta=zero": {
+   "ce": 70.00054264068604,
+   "kl": 67.25213050842285
+  },
+  "zero_masked/delta=one": {
+   "ce": 70.00089263916016,
+   "kl": 67.25248718261719
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.85387010127306,
+   "kl": 0.22294007614254951
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.8536557108163834,
+   "kl": 0.22285999171435833
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.853602781891823,
+   "kl": 0.22279572114348412
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.3606363236904144,
+   "kl": 0.6903904527425766,
+   "adv_objective": 0.6903904005885124,
+   "ce_restart_mean": 3.3541888892650604,
+   "kl_restart_mean": 0.6825124695897102,
+   "adv_objective_restart_mean": 0.6825124323368073
+  },
+  "adversarial/delta=one": {
+   "ce": 3.4521263539791107,
+   "kl": 0.7766841426491737,
+   "adv_objective": 0.7766841128468513,
+   "ce_restart_mean": 3.378683939576149,
+   "kl_restart_mean": 0.7091027460992336,
+   "adv_objective_restart_mean": 0.7091027200222015
+  },
+  "adversarial/delta=default": {
+   "ce": 3.4319847524166107,
+   "kl": 0.7664267346262932,
+   "adv_objective": 0.7664267122745514,
+   "ce_restart_mean": 3.386353015899658,
+   "kl_restart_mean": 0.7205647192895412,
+   "adv_objective_restart_mean": 0.7205647081136703
+  }
+ },
+ {
+  "target": {
+   "ce": 2.639240652322769,
+   "kl": -1.9486550220659815e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.6492601335048676,
+   "kl": 0.011322934762574732
+  },
+  "unmasked/delta=one": {
+   "ce": 2.6396424174308777,
+   "kl": 0.0006105570355430245
+  },
+  "ci_masked/delta=zero": {
+   "ce": 2.916593372821808,
+   "kl": 0.33072926849126816
+  },
+  "ci_masked/delta=one": {
+   "ce": 2.9164721071720123,
+   "kl": 0.3306427672505379
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.8721980452537537,
+   "kl": 0.30123353376984596
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.8721563816070557,
+   "kl": 0.301205150783062
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.260926723480225,
+   "kl": 6.6058202385902405
+  },
+  "random_masked/delta=one": {
+   "ce": 9.273198246955872,
+   "kl": 6.618222534656525
+  },
+  "zero_masked/delta=zero": {
+   "ce": 70.02974700927734,
+   "kl": 67.3636245727539
+  },
+  "zero_masked/delta=one": {
+   "ce": 70.0302095413208,
+   "kl": 67.36407947540283
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.7723261192440987,
+   "kl": 0.20689996425062418
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.7730902656912804,
+   "kl": 0.20679993648082018
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.7727493047714233,
+   "kl": 0.20687826164066792
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.5338114500045776,
+   "kl": 0.9379514530301094,
+   "adv_objective": 0.9379514381289482,
+   "ce_restart_mean": 3.415305644273758,
+   "kl_restart_mean": 0.8161253854632378,
+   "adv_objective_restart_mean": 0.8161253593862057
+  },
+  "adversarial/delta=one": {
+   "ce": 3.2853031158447266,
+   "kl": 0.6912200972437859,
+   "adv_objective": 0.6912200525403023,
+   "ce_restart_mean": 3.259806454181671,
+   "kl_restart_mean": 0.6621924489736557,
+   "adv_objective_restart_mean": 0.6621924228966236
+  },
+  "adversarial/delta=default": {
+   "ce": 3.346129834651947,
+   "kl": 0.7451883926987648,
+   "adv_objective": 0.7451883852481842,
+   "ce_restart_mean": 3.3241690546274185,
+   "kl_restart_mean": 0.7252996079623699,
+   "adv_objective_restart_mean": 0.7252996005117893
+  }
+ },
+ {
+  "target": {
+   "ce": 2.7453309893608093,
+   "kl": -2.2934963511689332e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.755594164133072,
+   "kl": 0.010958530358038843
+  },
+  "unmasked/delta=one": {
+   "ce": 2.7454198002815247,
+   "kl": 0.0006104393833084032
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.0200941264629364,
+   "kl": 0.3355143889784813
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.0199575424194336,
+   "kl": 0.3355247378349304
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.979241520166397,
+   "kl": 0.3063311502337456
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.979301244020462,
+   "kl": 0.30639980360865593
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.215818285942078,
+   "kl": 6.457830905914307
+  },
+  "random_masked/delta=one": {
+   "ce": 9.22768759727478,
+   "kl": 6.469611585140228
+  },
+  "zero_masked/delta=zero": {
+   "ce": 69.59293270111084,
+   "kl": 66.86473369598389
+  },
+  "zero_masked/delta=one": {
+   "ce": 69.59329223632812,
+   "kl": 66.8651065826416
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.876650422811508,
+   "kl": 0.20948286121711135
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.8775272965431213,
+   "kl": 0.20961298886686563
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.876059964299202,
+   "kl": 0.20939845591783524
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.4065408408641815,
+   "kl": 0.7079660892486572,
+   "adv_objective": 0.707966074347496,
+   "ce_restart_mean": 3.3536953181028366,
+   "kl_restart_mean": 0.6533597856760025,
+   "adv_objective_restart_mean": 0.6533597633242607
+  },
+  "adversarial/delta=one": {
+   "ce": 3.408097118139267,
+   "kl": 0.7095688879489899,
+   "adv_objective": 0.7095688506960869,
+   "ce_restart_mean": 3.3899489790201187,
+   "kl_restart_mean": 0.686553668230772,
+   "adv_objective_restart_mean": 0.686553630977869
+  },
+  "adversarial/delta=default": {
+   "ce": 3.40226411819458,
+   "kl": 0.6993053406476974,
+   "adv_objective": 0.6993053257465363,
+   "ce_restart_mean": 3.3809891790151596,
+   "kl_restart_mean": 0.6801566146314144,
+   "adv_objective_restart_mean": 0.6801565997302532
+  }
+ },
+ {
+  "target": {
+   "ce": 2.7892155945301056,
+   "kl": -1.7915734867868238e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.8004005551338196,
+   "kl": 0.011288764188066125
+  },
+  "unmasked/delta=one": {
+   "ce": 2.7895499765872955,
+   "kl": 0.0006203130978974514
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.067675292491913,
+   "kl": 0.34508518502116203
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.0677675902843475,
+   "kl": 0.3450491465628147
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 3.0230372846126556,
+   "kl": 0.3146228529512882
+  },
+  "rounded_masked/delta=one": {
+   "ce": 3.0231803357601166,
+   "kl": 0.3146488703787327
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.287519097328186,
+   "kl": 6.47795045375824
+  },
+  "random_masked/delta=one": {
+   "ce": 9.298865795135498,
+   "kl": 6.489113628864288
+  },
+  "zero_masked/delta=zero": {
+   "ce": 69.5622034072876,
+   "kl": 66.75900268554688
+  },
+  "zero_masked/delta=one": {
+   "ce": 69.56247615814209,
+   "kl": 66.75928211212158
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.920831210911274,
+   "kl": 0.21655861055478454
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.920964039862156,
+   "kl": 0.21653350116685033
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.9204065203666687,
+   "kl": 0.2165716621093452
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.4372012317180634,
+   "kl": 0.6955762654542923,
+   "adv_objective": 0.6955762356519699,
+   "ce_restart_mean": 3.4127307087183,
+   "kl_restart_mean": 0.6717086546123028,
+   "adv_objective_restart_mean": 0.6717086285352707
+  },
+  "adversarial/delta=one": {
+   "ce": 3.452365607023239,
+   "kl": 0.7156694307923317,
+   "adv_objective": 0.7156693935394287,
+   "ce_restart_mean": 3.4100379645824432,
+   "kl_restart_mean": 0.6733401715755463,
+   "adv_objective_restart_mean": 0.6733401529490948
+  },
+  "adversarial/delta=default": {
+   "ce": 3.570748031139374,
+   "kl": 0.8348967805504799,
+   "adv_objective": 0.8348967507481575,
+   "ce_restart_mean": 3.459606096148491,
+   "kl_restart_mean": 0.7239208035171032,
+   "adv_objective_restart_mean": 0.7239207737147808
+  }
+ },
+ {
+  "target": {
+   "ce": 2.663084328174591,
+   "kl": -1.8224325590288082e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.671866148710251,
+   "kl": 0.011057624011300504
+  },
+  "unmasked/delta=one": {
+   "ce": 2.66312837600708,
+   "kl": 0.0006252584571484476
+  },
+  "ci_masked/delta=zero": {
+   "ce": 2.95007860660553,
+   "kl": 0.33985980600118637
+  },
+  "ci_masked/delta=one": {
+   "ce": 2.950030952692032,
+   "kl": 0.33982909098267555
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.904049336910248,
+   "kl": 0.30806921422481537
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.9041018784046173,
+   "kl": 0.30812736973166466
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.336170554161072,
+   "kl": 6.661258399486542
+  },
+  "random_masked/delta=one": {
+   "ce": 9.34846556186676,
+   "kl": 6.673301696777344
+  },
+  "zero_masked/delta=zero": {
+   "ce": 70.07746410369873,
+   "kl": 67.41444778442383
+  },
+  "zero_masked/delta=one": {
+   "ce": 70.07791805267334,
+   "kl": 67.41492080688477
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.8055821657180786,
+   "kl": 0.2146338173188269
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.805366262793541,
+   "kl": 0.21466272417455912
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.8041977211833,
+   "kl": 0.2145982882939279
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.5634153187274933,
+   "kl": 0.9462530985474586,
+   "adv_objective": 0.9462530314922333,
+   "ce_restart_mean": 3.4495216012001038,
+   "kl_restart_mean": 0.8312491253018379,
+   "adv_objective_restart_mean": 0.8312490917742252
+  },
+  "adversarial/delta=one": {
+   "ce": 3.418520539999008,
+   "kl": 0.7932587713003159,
+   "adv_objective": 0.7932587340474129,
+   "ce_restart_mean": 3.393149510025978,
+   "kl_restart_mean": 0.775071531534195,
+   "adv_objective_restart_mean": 0.7750714980065823
+  },
+  "adversarial/delta=default": {
+   "ce": 3.3485466837882996,
+   "kl": 0.728253073990345,
+   "adv_objective": 0.7282530069351196,
+   "ce_restart_mean": 3.3202240467071533,
+   "kl_restart_mean": 0.7002537325024605,
+   "adv_objective_restart_mean": 0.7002536840736866
+  }
+ },
+ {
+  "target": {
+   "ce": 2.731405258178711,
+   "kl": -1.8943634577661683e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.743275970220566,
+   "kl": 0.01227987406309694
+  },
+  "unmasked/delta=one": {
+   "ce": 2.731483578681946,
+   "kl": 0.0006250226288102567
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.0118746161460876,
+   "kl": 0.34026601165533066
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.011791169643402,
+   "kl": 0.34018124639987946
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.9663943350315094,
+   "kl": 0.3104054033756256
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.9664326906204224,
+   "kl": 0.3104476258158684
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.293867111206055,
+   "kl": 6.550034523010254
+  },
+  "random_masked/delta=one": {
+   "ce": 9.304944634437561,
+   "kl": 6.561265826225281
+  },
+  "zero_masked/delta=zero": {
+   "ce": 69.70203399658209,
+   "kl": 66.98880195617676
+  },
+  "zero_masked/delta=one": {
+   "ce": 69.7024040222168,
+   "kl": 66.98915863037104
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.8659427240490913,
+   "kl": 0.2140672947280109
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.866178683936596,
+   "kl": 0.2140819001942873
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.8661225587129593,
+   "kl": 0.21406461391597986
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.3802976310253143,
+   "kl": 0.6989457234740257,
+   "adv_objective": 0.6989457011222839,
+   "ce_restart_mean": 3.3333005160093307,
+   "kl_restart_mean": 0.6540652960538864,
+   "adv_objective_restart_mean": 0.6540652774274349
+  },
+  "adversarial/delta=one": {
+   "ce": 3.3068385422229767,
+   "kl": 0.6265169978141785,
+   "adv_objective": 0.6265169680118561,
+   "ce_restart_mean": 3.3001760095357895,
+   "kl_restart_mean": 0.6181403510272503,
+   "adv_objective_restart_mean": 0.6181403249502182
+  },
+  "adversarial/delta=default": {
+   "ce": 3.3745850324630737,
+   "kl": 0.6879520118236542,
+   "adv_objective": 0.6879520118236542,
+   "ce_restart_mean": 3.3259941190481186,
+   "kl_restart_mean": 0.6434863731265068,
+   "adv_objective_restart_mean": 0.6434863694012165
+  }
+ },
+ {
+  "target": {
+   "ce": 2.7905554473400116,
+   "kl": -2.1121565468851244e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.7994026839733124,
+   "kl": 0.010743717080913484
+  },
+  "unmasked/delta=one": {
+   "ce": 2.790605455636978,
+   "kl": 0.0006166821185615845
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.0742162466049194,
+   "kl": 0.34602683037519455
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.074365198612213,
+   "kl": 0.34600450843572617
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 3.0311948359012604,
+   "kl": 0.31534290686249733
+  },
+  "rounded_masked/delta=one": {
+   "ce": 3.0312758684158325,
+   "kl": 0.3153653219342232
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.322213530540466,
+   "kl": 6.5162506103515625
+  },
+  "random_masked/delta=one": {
+   "ce": 9.333246111869812,
+   "kl": 6.527494668960571
+  },
+  "zero_masked/delta=zero": {
+   "ce": 69.67221260070795,
+   "kl": 66.84796714782715
+  },
+  "zero_masked/delta=one": {
+   "ce": 69.67255687713623,
+   "kl": 66.84832000732428
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.9267977848649025,
+   "kl": 0.21680458867922425
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.9271454364061356,
+   "kl": 0.21672965586185455
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.9271619766950607,
+   "kl": 0.2167417728342116
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.4454838037490845,
+   "kl": 0.7013016790151596,
+   "adv_objective": 0.7013016417622566,
+   "ce_restart_mean": 3.4396398663520813,
+   "kl_restart_mean": 0.6943144649267197,
+   "adv_objective_restart_mean": 0.6943144351243973
+  },
+  "adversarial/delta=one": {
+   "ce": 3.4099541306495667,
+   "kl": 0.6635357439517975,
+   "adv_objective": 0.6635357066988945,
+   "ce_restart_mean": 3.3978231698274612,
+   "kl_restart_mean": 0.6557398326694965,
+   "adv_objective_restart_mean": 0.6557398028671741
+  },
+  "adversarial/delta=default": {
+   "ce": 3.492524802684784,
+   "kl": 0.7439133375883102,
+   "adv_objective": 0.743913322687149,
+   "ce_restart_mean": 3.4395286291837692,
+   "kl_restart_mean": 0.6925272941589355,
+   "adv_objective_restart_mean": 0.6925272643566132
+  }
+ },
+ {
+  "target": {
+   "ce": 2.755584567785263,
+   "kl": -1.9452769672856363e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.7679901123046875,
+   "kl": 0.011496997787617147
+  },
+  "unmasked/delta=one": {
+   "ce": 2.756096214056015,
+   "kl": 0.0006292753168963827
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.038129508495331,
+   "kl": 0.35253552719950676
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.0378399789333344,
+   "kl": 0.352444089949131
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.993542492389679,
+   "kl": 0.3210362531244755
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.9934540688991547,
+   "kl": 0.32100000232458115
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.369748592376709,
+   "kl": 6.56309700012207
+  },
+  "random_masked/delta=one": {
+   "ce": 9.382644057273865,
+   "kl": 6.575553834438324
+  },
+  "zero_masked/delta=zero": {
+   "ce": 70.03760623931885,
+   "kl": 67.26084804534912
+  },
+  "zero_masked/delta=one": {
+   "ce": 70.03782653808594,
+   "kl": 67.26109313964844
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.890243239700794,
+   "kl": 0.22291432600468397
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.8897580206394196,
+   "kl": 0.22301136748865247
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.8882094621658325,
+   "kl": 0.22283610422164202
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.392266482114792,
+   "kl": 0.6877127215266228,
+   "adv_objective": 0.6877127140760422,
+   "ce_restart_mean": 3.38314189016819,
+   "kl_restart_mean": 0.6779971234500408,
+   "adv_objective_restart_mean": 0.6779971085488796
+  },
+  "adversarial/delta=one": {
+   "ce": 3.463262915611267,
+   "kl": 0.7596719339489937,
+   "adv_objective": 0.7596719264984131,
+   "ce_restart_mean": 3.4132790863513947,
+   "kl_restart_mean": 0.7105792425572872,
+   "adv_objective_restart_mean": 0.7105792239308357
+  },
+  "adversarial/delta=default": {
+   "ce": 3.392648935317993,
+   "kl": 0.6927793622016907,
+   "adv_objective": 0.6927793174982071,
+   "ce_restart_mean": 3.356640800833702,
+   "kl_restart_mean": 0.6549407131969929,
+   "adv_objective_restart_mean": 0.6549406796693802
+  }
+ },
+ {
+  "target": {
+   "ce": 2.7594444155693054,
+   "kl": -1.967022413007502e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.7693488001823425,
+   "kl": 0.011234918725676835
+  },
+  "unmasked/delta=one": {
+   "ce": 2.759552776813507,
+   "kl": 0.0006143372302176431
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.049507588148117,
+   "kl": 0.34691689163446426
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.0495027899742126,
+   "kl": 0.3469163104891777
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 3.0017548203468323,
+   "kl": 0.315853588283062
+  },
+  "rounded_masked/delta=one": {
+   "ce": 3.0019955039024353,
+   "kl": 0.31592079997062683
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.31124746799469,
+   "kl": 6.5328420996665955
+  },
+  "random_masked/delta=one": {
+   "ce": 9.323623538017273,
+   "kl": 6.5451540350914
+  },
+  "zero_masked/delta=zero": {
+   "ce": 69.7119140625,
+   "kl": 66.95567893981934
+  },
+  "zero_masked/delta=one": {
+   "ce": 69.71220874786377,
+   "kl": 66.95595169067383
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.8959791362285614,
+   "kl": 0.21695671137422323
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.896438956260681,
+   "kl": 0.21698478888720274
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.89652331918478,
+   "kl": 0.2169375829398632
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.4932907223701477,
+   "kl": 0.7765666544437408,
+   "adv_objective": 0.776566632091999,
+   "ce_restart_mean": 3.4135825783014297,
+   "kl_restart_mean": 0.697591595351696,
+   "adv_objective_restart_mean": 0.6975915692746639
+  },
+  "adversarial/delta=one": {
+   "ce": 3.4226632118225098,
+   "kl": 0.7144841626286507,
+   "adv_objective": 0.7144841402769089,
+   "ce_restart_mean": 3.4023528397083282,
+   "kl_restart_mean": 0.6887730360031128,
+   "adv_objective_restart_mean": 0.6887730211019516
+  },
+  "adversarial/delta=default": {
+   "ce": 3.4208330512046814,
+   "kl": 0.7103993892669678,
+   "adv_objective": 0.710399366915226,
+   "ce_restart_mean": 3.4170379638671875,
+   "kl_restart_mean": 0.702591098845005,
+   "adv_objective_restart_mean": 0.7025910839438438
+  }
+ },
+ {
+  "target": {
+   "ce": 2.8220363557338715,
+   "kl": -2.0516563378758512e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.831207692623135,
+   "kl": 0.010976007324643433
+  },
+  "unmasked/delta=one": {
+   "ce": 2.8223289549350774,
+   "kl": 0.0006202285658218898
+  },
+  "ci_masked/delta=zero": {
+   "ce": 3.1127641201019287,
+   "kl": 0.35916517674922943
+  },
+  "ci_masked/delta=one": {
+   "ce": 3.112727701663971,
+   "kl": 0.3590587414801121
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 3.064769744873047,
+   "kl": 0.3265949636697769
+  },
+  "rounded_masked/delta=one": {
+   "ce": 3.064922720193863,
+   "kl": 0.3266014643013473
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.342692971229553,
+   "kl": 6.513301253318787
+  },
+  "random_masked/delta=one": {
+   "ce": 9.35509026050569,
+   "kl": 6.525375962257385
+  },
+  "zero_masked/delta=zero": {
+   "ce": 69.93190097808849,
+   "kl": 67.09801864624023
+  },
+  "zero_masked/delta=one": {
+   "ce": 69.93228244781494,
+   "kl": 67.09838676452637
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.960501156747341,
+   "kl": 0.22491535730659962
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.9601152390241587,
+   "kl": 0.22495377948507667
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.9593876004219055,
+   "kl": 0.22474490106105804
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.4827503859996796,
+   "kl": 0.7121683731675148,
+   "adv_objective": 0.7121683582663536,
+   "ce_restart_mean": 3.4666032195091248,
+   "kl_restart_mean": 0.6994284354150295,
+   "adv_objective_restart_mean": 0.6994284205138683
+  },
+  "adversarial/delta=one": {
+   "ce": 3.4280213117599487,
+   "kl": 0.6661968156695366,
+   "adv_objective": 0.666196770966053,
+   "ce_restart_mean": 3.4211781322956085,
+   "kl_restart_mean": 0.6566019989550114,
+   "adv_objective_restart_mean": 0.656601969152689
+  },
+  "adversarial/delta=default": {
+   "ce": 3.466107666492462,
+   "kl": 0.6984969526529312,
+   "adv_objective": 0.698496900498867,
+   "ce_restart_mean": 3.4421456456184387,
+   "kl_restart_mean": 0.6768801845610142,
+   "adv_objective_restart_mean": 0.6768801510334015
+  }
+ },
+ {
+  "target": {
+   "ce": 2.6130245327949524,
+   "kl": -1.8620046060568995e-09
+  },
+  "unmasked/delta=zero": {
+   "ce": 2.62288856506348,
+   "kl": 0.011536203674040735
+  },
+  "unmasked/delta=one": {
+   "ce": 2.6130475699901545,
+   "kl": 0.0006258523135329597
+  },
+  "ci_masked/delta=zero": {
+   "ce": 2.895095020532608,
+   "kl": 0.3429959677159786
+  },
+  "ci_masked/delta=one": {
+   "ce": 2.8949429392814636,
+   "kl": 0.34299101307988167
+  },
+  "rounded_masked/delta=zero": {
+   "ce": 2.8476337492465973,
+   "kl": 0.31042028218507767
+  },
+  "rounded_masked/delta=one": {
+   "ce": 2.847601354122162,
+   "kl": 0.3104833178222184
+  },
+  "random_masked/delta=zero": {
+   "ce": 9.357786893844604,
+   "kl": 6.708059549331665
+  },
+  "random_masked/delta=one": {
+   "ce": 9.369812726974473,
+   "kl": 6.720236241817474
+  },
+  "zero_masked/delta=zero": {
+   "ce": 70.39370155334461,
+   "kl": 67.71176242828369
+  },
+  "zero_masked/delta=one": {
+   "ce": 70.39423370361328,
+   "kl": 67.71226215362549
+  },
+  "stoch_masked/delta=zero": {
+   "ce": 2.7489971593022346,
+   "kl": 0.2169016506522894
+  },
+  "stoch_masked/delta=one": {
+   "ce": 2.7486261874437368,
+   "kl": 0.2169057158753276
+  },
+  "stoch_masked/delta=default": {
+   "ce": 2.749516047537327,
+   "kl": 0.21673498395830393
+  },
+  "adversarial/delta=zero": {
+   "ce": 3.429614245891571,
+   "kl": 0.866748109459877,
+   "adv_objective": 0.866748072206974,
+   "ce_restart_mean": 3.377647340297699,
+   "kl_restart_mean": 0.8129624463617802,
+   "adv_objective_restart_mean": 0.8129624165594578
+  },
+  "adversarial/delta=one": {
+   "ce": 3.5168112218379974,
+   "kl": 0.9550625942647457,
+   "adv_objective": 0.9550625681877136,
+   "ce_restart_mean": 3.400544300675392,
+   "kl_restart_mean": 0.8416205812245607,
+   "adv_objective_restart_mean": 0.841620558872819
+  },
+  "adversarial/delta=default": {
+   "ce": 3.432925134897232,
+   "kl": 0.8720912709832191,
+   "adv_objective": 0.8720912411808968,
+   "ce_restart_mean": 3.4237100034952164,
+   "kl_restart_mean": 0.8657153770327568,
+   "adv_objective_restart_mean": 0.8657153081148863
+  }
+ }
+]

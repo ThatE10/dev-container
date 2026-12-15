@@ -1,15 +1,104 @@
 # Full 4-layer model: delta matrix and closed-form sRSPD
 
-Status: interim: comparison with the closed form finished; delta grid running
+Status: final
 
 The pretrained parameter components of the paper's 4-layer language model (decomposition run s-55ea3f9b, `model_400000.pth`; 24 decomposed matrices) are evaluated on held-out validation text. Two questions: what the delta Δ = W − Σ A_cB_c contributes when it is removed or held at causal importance 1, and how the VPD components compare with the closed-form sRSPD on each matrix. The page `report.html` beside this file shows the same numbers with charts.
 
 ## Findings
 
-1. 4-layer model, all 4 layers, every component on and the delta removed. VPD's components reproduce the outputs of the 24 matrices with E_comp between 5.55 × 10^-8 and 0.00653; the delta alone has E_Δ between 0.994 and 1, so, as in the toy, the output is carried by the components and not by ΔX. The closed form reaches VPD's E_comp at a rank below the rank of VPD's component sum in 18 of 24 matrices. Cross-entropy: unmodified model 2.6595, VPD components 2.6697, closed form at the matching ranks 2.6678.
-2. 4-layer model, equal number of rank-1 terms (components whose causal importance exceeds 0 on some evaluation position: 26,013 in total over the 24 matrices). The closed form has the lower leakage in 24 of 24 matrices; with the matrices replaced, the cross-entropy is 3.4734 for the alive VPD components alone and 2.6896 for the closed form at the same counts (unmodified model 2.6595).
-3. 4-layer model, equal number of rank-1 terms (components whose causal importance exceeds 0.01 on some evaluation position: 9,913 in total over the 24 matrices). The closed form has the lower leakage in 24 of 24 matrices; with the matrices replaced, the cross-entropy is 3.9860 for the alive VPD components alone and 3.7258 for the closed form at the same counts (unmodified model 2.6595).
-4. 4-layer model, VPD under its own causal-importance masks. Each position uses 1.0 to 43.5 components per matrix, and the masked components miss the matrix output by E_comp between 0.137 and 1.21; a fixed closed-form subspace of rank 1 to 23 reaches the same local leakage. The model's loss orders the two the other way: cross-entropy 2.9342 under VPD's masks against 14.6003 for the closed form at those ranks. Local leakage and the loss of the whole model therefore rank the two methods differently: VPD is trained on the model's output, the closed form on each matrix's output.
+1. The unmasked model without the delta. With every component on and the delta removed, the cross-entropy on held-out validation text is 2.7371 nats per token against 2.7267 for the unmodified model (+0.0104; +0.0104 ± 0.0003 on the same groups; KL to the unmodified model 0.0114). With the delta present the components and the delta reproduce the model (2.7269; KL 6.23 × 10^-4). Measured on 12 groups of 128 sequences of 512 tokens (786,432 token positions).
+2. The delta held at causal importance 1 under stochastic masks. Cross-entropy 2.8621 with the delta removed (+0.1354 over the unmodified model) and 2.8622 with the delta held at causal importance 1 (+0.1355); at the upstream default 2.8617 (+0.1350). Measured on the same groups, holding the delta at 1 changes the cross-entropy by +0.0001 ± 0.0001 nats relative to removing it (0.9 standard errors, not distinguishable from zero).
+3. The delta held at causal importance 1 under adversarial masks. Cross-entropy 3.4342 with the delta removed (+0.7076 over the unmodified model) and 3.4373 with the delta held at causal importance 1 (+0.7106); at the upstream default 3.4228 (+0.6961). Measured on the same groups, holding the delta at 1 changes the cross-entropy by +0.0031 ± 0.0458 nats relative to removing it (0.1 standard errors, not distinguishable from zero).
+4. Fixed masks. Causal-importance masks: 3.0087 with the delta removed, 3.0086 with it present; rounded masks: 2.9636 and 2.9637. With every component off the cross-entropy is 69.9013 without the delta and 69.9017 with the delta alone: the delta by itself recovers none of the distance between the ablated and the unmodified model.
+5. Leakage of each term per matrix (24 matrices, inputs of the unmodified model). Components alone: E_comp between 5.64 × 10^-8 and 0.00655; delta alone: E_Δ between 0.994 and 1; cross term between -5.32 × 10^-4 and 1.50 × 10^-4; the delta holds between 3.94 × 10^-8 and 0.0154 of ‖W‖²_F. On every matrix the output WX is carried by the components and not by ΔX. Against the separate comparison job (other token positions, no autocast) the E_comp values agree within a factor of 0.99 to 1.02.
+6. Random rank-1 baseline (top K singular terms of a Gaussian matrix rescaled to ‖W‖_F, causal importance 0, Δ_rand = W − Rand(1…K)); mean over matrices. K = 1: E_rand 1, cross-entropy 69.2878 with the random terms alone and 2.7523 with Δ_rand alone; K = 10: E_rand 1.02, cross-entropy 41.4379 with the random terms alone and 3.3367 with Δ_rand alone; K = 100: E_rand 1.2, cross-entropy 14.1212 with the random terms alone and 9.4102 with Δ_rand alone; K = alive count of each matrix (217 to 768, sum 14,058): E_rand 1.55, cross-entropy 14.5824 with the random terms alone and 10.2796 with Δ_rand alone; K = full rank of each matrix (512 to 768, sum 16,384): E_rand 1.57, cross-entropy 14.4564 with the random terms alone and 10.3219 with Δ_rand alone. Unmodified model on the same 2 groups: 2.7056.
+7. Convergence. The criterion (standard error of the cross-entropy at most 1% of the distance to the unmodified model, or 0.002 nats) is not met by 13 of 17 cells after 12 groups (the limit was 12). The largest standard error of a cross-entropy is 0.0728 nats (all components off, Δ present (mask 1)). These standard errors are dominated by the variation of the text between groups, which every cell shares; the differences measured on the same groups, given in the table of paired differences, are the precise statement of the delta's effect.
+8. 4-layer model, all 4 layers, every component on and the delta removed. VPD's components reproduce the outputs of the 24 matrices with E_comp between 5.55 × 10^-8 and 0.00653; the delta alone has E_Δ between 0.994 and 1, so, as in the toy, the output is carried by the components and not by ΔX. The closed form reaches VPD's E_comp at a rank below the rank of VPD's component sum in 18 of 24 matrices. Cross-entropy: unmodified model 2.6595, VPD components 2.6697, closed form at the matching ranks 2.6678.
+9. 4-layer model, equal number of rank-1 terms (components whose causal importance exceeds 0 on some evaluation position: 26,013 in total over the 24 matrices). The closed form has the lower leakage in 24 of 24 matrices; with the matrices replaced, the cross-entropy is 3.4734 for the alive VPD components alone and 2.6896 for the closed form at the same counts (unmodified model 2.6595).
+10. 4-layer model, equal number of rank-1 terms (components whose causal importance exceeds 0.01 on some evaluation position: 9,913 in total over the 24 matrices). The closed form has the lower leakage in 24 of 24 matrices; with the matrices replaced, the cross-entropy is 3.9860 for the alive VPD components alone and 3.7258 for the closed form at the same counts (unmodified model 2.6595).
+11. 4-layer model, VPD under its own causal-importance masks. Each position uses 1.0 to 43.5 components per matrix, and the masked components miss the matrix output by E_comp between 0.137 and 1.21; a fixed closed-form subspace of rank 1 to 23 reaches the same local leakage. The model's loss orders the two the other way: cross-entropy 2.9342 under VPD's masks against 14.6003 for the closed form at those ranks. Local leakage and the loss of the whole model therefore rank the two methods differently: VPD is trained on the model's output, the closed form on each matrix's output.
+
+## What the delta contributes: cross-entropy by mask mode and delta policy
+
+The paper's decomposition (run s-55ea3f9b, step 400,000) of the 4-layer model (run t-9d2b8f02), all 24 decomposed matrices at once, on held-out validation text: 12 groups of 128 sequences of 512 tokens. Stochastic rows average 4 mask draws per microbatch; adversarial rows take the worst of 2 random initialisations of 20 sign-gradient steps of size 0.1, one adversary shared by each group, as the run's own evaluation configures it. Values are means over groups ± the standard error between groups.
+
+Card: NVIDIA A100-SXM4-80GB; bf16 autocast: True; data: parquet:val-00000-of-00012.parquet.
+
+Cross-entropy (nats per token):
+
+| Mask mode | Δ removed (mask 0) | Δ present (mask 1) | upstream default |
+| --- | --- | --- | --- |
+| Unmodified model | 2.7267 ± 0.0185 |  |  |
+| All components on | 2.7371 ± 0.0185 | 2.7269 ± 0.0185 | same as Δ removed |
+| Rounded causal-importance masks | 2.9636 ± 0.0190 | 2.9637 ± 0.0191 | same as Δ removed |
+| Causal-importance masks | 3.0087 ± 0.0190 | 3.0086 ± 0.0190 | same as Δ removed |
+| Stochastic masks | 2.8621 ± 0.0184 | 2.8622 ± 0.0184 | 2.8617 ± 0.0184 |
+| Adversarial masks, shared across the group | 3.4342 ± 0.0223 | 3.4373 ± 0.0289 | 3.4228 ± 0.0184 |
+| Uniform random masks | 9.3177 ± 0.0146 | 9.3296 ± 0.0146 | same as Δ removed |
+| All components off | 69.9013 ± 0.0727 | 69.9017 ± 0.0728 | same as Δ removed |
+
+KL divergence to the unmodified model (nats per token):
+
+| Mask mode | Δ removed (mask 0) | Δ present (mask 1) | upstream default |
+| --- | --- | --- | --- |
+| All components on | 0.0114 ± 0.0001 | 0.0006229 ± 0.0000028 | same as Δ removed |
+| Rounded causal-importance masks | 0.3138 ± 0.0020 | 0.3138 ± 0.0020 | same as Δ removed |
+| Causal-importance masks | 0.3446 ± 0.0022 | 0.3446 ± 0.0022 | same as Δ removed |
+| Stochastic masks | 0.2169 ± 0.0015 | 0.2169 ± 0.0015 | 0.2168 ± 0.0015 |
+| Adversarial masks, shared across the group | 0.7555 ± 0.0298 | 0.7598 ± 0.0357 | 0.7444 ± 0.0166 |
+| Uniform random masks | 6.5685 ± 0.0221 | 6.5804 ± 0.0221 | same as Δ removed |
+| All components off | 67.1552 ± 0.0818 | 67.1556 ± 0.0818 | same as Δ removed |
+
+Effect of the delta, differences measured on the same groups. Each difference is taken within a group and then averaged, so the variation of the text between groups, which dominates the standard errors of the table above, cancels. Nats per token, mean ± standard error over 12 groups.
+
+| Mask mode | Δ removed - unmodified model | Δ present - Δ removed | Upstream default - Δ removed |
+| --- | --- | --- | --- |
+| All components on | +0.0104 ± 0.0003 | -0.0102 ± 0.0003 |  |
+| Rounded causal-importance masks | +0.2369 ± 0.0012 | +0.000070 ± 0.000027 |  |
+| Causal-importance masks | +0.2820 ± 0.0016 | -0.000082 ± 0.000035 |  |
+| Stochastic masks | +0.1354 ± 0.0009 | +0.0001 ± 0.0001 | -0.0004 ± 0.0002 |
+| Adversarial masks, shared across the group | +0.7076 ± 0.0303 | +0.0031 ± 0.0458 | -0.0114 ± 0.0304 |
+| Uniform random masks | +6.5910 ± 0.0240 | +0.0119 ± 0.0002 |  |
+| All components off | +67.1747 ± 0.0870 | +0.000368 ± 0.000025 |  |
+
+## Leakage of each term, per matrix
+
+| Matrix | E_comp (components alone) | E_Δ (delta alone) | Cross term | ‖Δ‖²_F / ‖W‖²_F |
+| --- | --- | --- | --- | --- |
+| 0 · mlp.c_fc | 3.79 × 10^-7 | 1 | 1.29 × 10^-4 | 1.15 × 10^-7 |
+| 1 · mlp.c_fc | 5.64 × 10^-8 | 1 | 3.58 × 10^-5 | 3.94 × 10^-8 |
+| 2 · mlp.c_fc | 1.41 × 10^-7 | 1 | 6.30 × 10^-5 | 4.28 × 10^-8 |
+| 3 · mlp.c_fc | 7.03 × 10^-7 | 1 | 1.37 × 10^-4 | 9.06 × 10^-8 |
+| 0 · mlp.down_proj | 1.37 × 10^-5 | 1 | -7.59 × 10^-5 | 3.45 × 10^-7 |
+| 1 · mlp.down_proj | 5.61 × 10^-6 | 1 | 1.29 × 10^-4 | 2.23 × 10^-7 |
+| 2 · mlp.down_proj | 1.23 × 10^-6 | 1 | -3.41 × 10^-5 | 6.70 × 10^-8 |
+| 3 · mlp.down_proj | 1.54 × 10^-6 | 1 | 1.46 × 10^-4 | 9.36 × 10^-8 |
+| 0 · attn.q_proj | 0.00378 | 0.996 | 1.60 × 10^-5 | 0.0114 |
+| 1 · attn.q_proj | 0.00655 | 0.994 | -4.99 × 10^-4 | 0.0122 |
+| 2 · attn.q_proj | 0.00253 | 0.998 | -3.35 × 10^-4 | 0.00632 |
+| 3 · attn.q_proj | 0.00502 | 0.995 | 2.56 × 10^-5 | 0.0116 |
+| 0 · attn.k_proj | 0.00451 | 0.995 | -4.56 × 10^-7 | 0.0113 |
+| 1 · attn.k_proj | 0.00239 | 0.998 | -2.02 × 10^-4 | 0.0154 |
+| 2 · attn.k_proj | 0.00287 | 0.997 | -2.95 × 10^-4 | 0.00779 |
+| 3 · attn.k_proj | 0.00432 | 0.996 | -3.73 × 10^-5 | 0.0126 |
+| 0 · attn.v_proj | 2.29 × 10^-5 | 1 | -6.30 × 10^-6 | 1.13 × 10^-6 |
+| 1 · attn.v_proj | 1.93 × 10^-5 | 1 | 7.52 × 10^-5 | 2.44 × 10^-7 |
+| 2 · attn.v_proj | 1.29 × 10^-6 | 1 | 6.96 × 10^-5 | 1.43 × 10^-7 |
+| 3 · attn.v_proj | 1.48 × 10^-6 | 1 | -8.30 × 10^-5 | 1.24 × 10^-7 |
+| 0 · attn.o_proj | 3.93 × 10^-6 | 1 | -5.32 × 10^-4 | 8.30 × 10^-7 |
+| 1 · attn.o_proj | 1.01 × 10^-6 | 1 | 1.50 × 10^-4 | 2.09 × 10^-7 |
+| 2 · attn.o_proj | 6.96 × 10^-7 | 1 | 6.72 × 10^-5 | 2.21 × 10^-7 |
+| 3 · attn.o_proj | 2.44 × 10^-7 | 1 | 9.52 × 10^-5 | 7.50 × 10^-8 |
+
+## Random rank-1 baseline
+
+| K (random rank-1 terms per matrix) | E_rand: Rand(1…K) alone, mean over matrices (range) | E_Δ: Δ_rand alone, mean over matrices | Rand(1…K) on, Δ_rand removed | Rand(1…K) off, Δ_rand present | Stochastic masks, Δ_rand removed | Stochastic masks, Δ_rand present | Adversarial masks, Δ_rand removed | Adversarial masks, Δ_rand present |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 (1 to 1.01) | 0.00268 | 69.2878 ± 0.0491 | 2.7523 ± 0.0100 | 69.9618 ± 0.0511 | 2.7199 ± 0.0101 | 70.0502 ± 0.0518 | 2.7523 ± 0.0100 |
+| 10 | 1.02 (1 to 1.06) | 0.0247 | 41.4379 ± 0.0576 | 3.3367 ± 0.0178 | 64.1255 ± 0.0021 | 2.8675 ± 0.0081 | 70.0739 ± 0.0538 | 3.3197 ± 0.0125 |
+| 100 | 1.2 (1.03 to 1.48) | 0.201 | 14.1212 ± 0.0432 | 9.4102 ± 0.0368 | 17.2096 ± 0.0313 | 4.9617 ± 0.0429 | 70.1067 ± 0.0456 | 34.8679 ± 1.1339 |
+| alive count of each matrix (217 to 768, sum 14,058) | 1.55 (1.12 to 2.29) | 0.552 | 14.5824 ± 0.0138 | 10.2796 ± 0.0146 | 14.4457 ± 0.0066 | 9.0139 ± 0.0381 | 124.1248 ± 9.6778 | 69.0492 ± 14.5060 |
+| full rank of each matrix (512 to 768, sum 16,384) | 1.57 (1.13 to 2.3) | 0.576 | 14.4564 ± 0.0141 | 10.3219 ± 0.0077 | 14.4374 ± 0.0025 | 9.0570 ± 0.0297 | 121.3522 ± 7.0328 | 54.8136 ± 1.9394 |
 
 ## 4-layer language model: VPD components against the closed-form sRSPD
 
@@ -150,7 +239,8 @@ Cross-entropy with the matrices of all 4 layers replaced (delta removed):
 
 ## Limits
 
-- The grid of mask modes with the delta removed or held at causal importance 1 has not been run on this model; only the comparison of the VPD components with the closed form is reported, with the delta removed.
+- The delta grid is one evaluation of one checkpoint; the adversary is the run's evaluation adversary (20 sign-gradient steps), not a stronger attack, so the adversarial rows are lower bounds on the worst case.
+- The random baseline uses one draw of the Gaussian matrices and fewer groups than the trained decomposition.
 - The comparison with the closed form uses one validation shard (separate token positions for fitting and for evaluation), processors, and no bf16 autocast; the closed form is fitted per matrix on the inputs of the unmodified model, whereas VPD is trained on the model's output.
+- The two parts were measured on different token positions and with different arithmetic (bf16 autocast for the delta grid, float32 for the comparison), so the unmodified model's cross-entropy differs between them: 2.7267 and 2.6595.
 - Validation data are read in file order from one shard of the tokenised validation split, not through the run's shuffled stream.
-- The delta grid (mask modes with the delta removed, at the upstream default, and held at causal importance 1; random baseline) is being measured and will be added to this page.

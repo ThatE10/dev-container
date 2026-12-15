@@ -250,6 +250,8 @@ def pm(v: dict[str, float] | None, digits: int = 4) -> str:
     if v is None:
         return ""
     sem = v.get("sem")
+    if sem is not None and not math.isnan(sem) and 0 < sem < 0.5 * 10.0**-digits:  # two figures of a very small error
+        digits = min(8, 1 - math.floor(math.log10(sem)))
     tail = "" if sem is None or math.isnan(sem) else f" ± {sem:.{digits}f}"
     return f"{v['mean']:.{digits}f}{tail}"
 
@@ -441,18 +443,27 @@ def delta_findings(res: dict[str, Any], compare: dict[str, Any] | None,
             bits.append(f"K = {_k_label(spec, e)}: E_rand {num(ls['E_comp']['mean'])}, cross-entropy {gcell(g, 'unmasked', 'zero')['mean']:.4f} "
                         f"with the random terms alone and {gcell(g, 'zero_masked', 'one')['mean']:.4f} with Δ_rand alone")  # fmt: skip
         out.append("Random rank-1 baseline (top K singular terms of a Gaussian matrix rescaled to ‖W‖_F, causal importance 0, "
-                   "Δ_rand = W − Rand(1…K)); mean over matrices. " + "; ".join(bits) + f". Unmodified model: {base:.4f}.")  # fmt: skip
+                   "Δ_rand = W − Rand(1…K)); mean over matrices. " + "; ".join(bits)
+                   + f". Unmodified model on the same {next(iter(res['random'].values()))['n_groups']} groups: "
+                   f"{next(iter(res['random'].values()))['grid']['target']['ce']['mean']:.4f}.")  # fmt: skip
     nc = vpd.get("not_converged_cells", {})
     crit = vpd["criterion"]
     sems = {k: v["ce"]["sem"] for k, v in grid.items() if "ce" in v and not math.isnan(v["ce"].get("sem", float("nan")))}
     worst = max(sems, key=sems.get) if sems else None
-    largest = f" The largest standard error of a cross-entropy is {sems[worst]:.4f} nats ({worst.replace('/delta=', ', delta policy ')})." if worst else ""
+    largest = ""
+    if worst:
+        mode, _, pol = worst.partition("/delta=")
+        where = "unmodified model" if worst == "target" else f"{dict(LM_MODES).get(mode, mode).lower()}, {dict(POLICIES).get(pol, pol)}"
+        largest = f" The largest standard error of a cross-entropy is {sems[worst]:.4f} nats ({where})."
     out.append(
         f"Convergence. The criterion (standard error of the cross-entropy at most {crit['rel_tol']:.0%} of the distance to the "
         f"unmodified model, or {crit['abs_floor']} nats) "
         + (f"is met by every cell after {vpd['n_groups']} groups." if vpd.get("converged") else
            f"is not met by {len(nc)} of {len(grid)} cells after {vpd['n_groups']} groups (the limit was {crit['max_groups']}).")
         + largest
+        + (" These standard errors are dominated by the variation of the text between groups, which every cell shares; the "
+           "differences measured on the same groups, given in the table of paired differences, are the precise statement of "
+           "the delta's effect." if len(groups) > 1 else "")
     )
     return out
 
@@ -513,14 +524,21 @@ def build_delta(res: dict[str, Any], compare: dict[str, Any] | None = None,
         html.append('<section><h2>Random rank-1 baseline</h2><div class="card"><p class="sub">For every matrix a Gaussian matrix '
                     "of the same shape is rescaled to ‖W‖<sub>F</sub>; its top K singular terms replace the trained components "
                     "with causal importance 0, and Δ<sub>rand</sub> = W − Rand(1…K). Cross-entropy in nats per token on "
-                    f"{n_g} group{'s' if n_g > 1 else ''}; the unmodified model has {base:.4f}.</p>" + html_table(t) + "</div></section>")  # fmt: skip
+                    f"{n_g} group{'s' if n_g > 1 else ''}, on which the unmodified model has "
+                    f"{next(iter(res['random'].values()))['grid']['target']['ce']['mean']:.4f}.</p>" + html_table(t) + "</div></section>")  # fmt: skip
         md.append("## Random rank-1 baseline\n\n" + md_table(t) + "\n")
     c = lambda mode, pol: gcell(grid, mode, pol)["mean"]  # noqa: E731
     tiles = [
         ("Unmodified model, cross-entropy", f"{base:.4f}", "nats per token, held-out validation text"),
         ("All components on, delta removed", f"{c('unmasked', 'zero'):.4f}", f"{c('unmasked', 'zero') - base:+.4f} over the unmodified model".replace("-", "−")),
-        ("Stochastic masks: delta removed → delta at 1", f"{c('stoch_masked', 'zero'):.3f} → {c('stoch_masked', 'one'):.3f}", "cross-entropy"),
     ]  # fmt: skip
-    if gcell(grid, "adversarial", "zero"):
-        tiles.append(("Adversarial masks: delta removed → delta at 1", f"{c('adversarial', 'zero'):.3f} → {c('adversarial', 'one'):.3f}", "cross-entropy"))
+    for mode, label in (("stoch_masked", "Stochastic masks"), ("adversarial", "Adversarial masks")):
+        if gcell(grid, mode, "zero") is None:
+            continue
+        d = paired(groups, f"{mode}/delta=one", f"{mode}/delta=zero")
+        if d is None:
+            tiles.append((f"{label}: delta removed → delta at 1", f"{c(mode, 'zero'):.3f} → {c(mode, 'one'):.3f}", "cross-entropy"))
+        else:
+            tiles.append((f"{label}: delta at 1 minus delta removed", pm_signed(d),
+                          f"cross-entropy {c(mode, 'zero'):.4f} with the delta removed; same groups"))  # fmt: skip
     return {"findings": delta_findings(res, compare, groups), "tiles": tiles, "html": "".join(html), "md": "\n".join(md)}

@@ -32,7 +32,9 @@ def tiles_html(tiles: list[tuple[str, str, str]]) -> str:
         return ""
     cells = "".join(f'<div class="tile"><span class="k">{esc(k)}</span><span class="v">{esc(v)}</span>'
                     f'<span class="d">{esc(d)}</span></div>' for k, v, d in tiles)  # fmt: skip
-    return f'<section aria-label="Headline numbers"><div class="tiles">{cells}</div></section>'
+    # six tiles sit three to a row; the default packs five and leaves one alone on a second row
+    style = ' style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))"' if len(tiles) == 6 else ""
+    return f'<section aria-label="Headline numbers"><div class="tiles"{style}>{cells}</div></section>'
 
 
 def limits_html(items: list[str]) -> str:
@@ -148,6 +150,10 @@ def model_page(args: argparse.Namespace) -> None:
         limits.append("The comparison with the closed form uses one validation shard (separate token positions for fitting and for "
                       "evaluation), processors, and no bf16 autocast; the closed form is fitted per matrix on the inputs of the "
                       "unmodified model, whereas VPD is trained on the model's output.")  # fmt: skip
+    if delta and compare:
+        limits.append(f"The two parts were measured on different token positions and with different arithmetic (bf16 autocast for "
+                      f"the delta grid, float32 for the comparison), so the unmodified model's cross-entropy differs between them: "
+                      f"{delta['vpd']['grid']['target']['ce']['mean']:.4f} and {compare['loss_with_matrices_replaced']['target']['ce']:.4f}.")  # fmt: skip
     limits += ["Validation data are read in file order from one shard of the tokenised validation split, not through the run's shuffled stream.",
                *args.pending]  # fmt: skip
     body = (tiles_html(tiles) + f"<section><h2>Findings</h2>{findings_html(findings)}</section>" + "".join(html)
