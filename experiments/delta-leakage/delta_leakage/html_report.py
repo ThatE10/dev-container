@@ -99,7 +99,7 @@ def num_html(x: float | None) -> str:
 
 
 def rng(s: dict[str, float], fn=num) -> str:
-    if s["n"] == 1 or s["min"] == s["max"]:
+    if s["n"] == 1 or fn(s["min"]) == fn(s["max"]):
         return fn(s["mean"])
     return f"{fn(s['mean'])} (range {fn(s['min'])} to {fn(s['max'])})"
 
@@ -184,6 +184,27 @@ def findings(runs: list[dict[str, Any]], main: list[dict[str, Any]]) -> list[str
         if all(r["r"]["random"][k]["leakage"]["E_comp"] > 1 for r in main for k in k_keys)
         else "Random baseline. " + "; ".join(bits) + "."
     )
+
+    for g in dict.fromkeys(r["group"] for r in runs):
+        sub = [r for r in runs if r["group"] == g]
+        if g == main[0]["group"] or g[0] == main[0]["group"][0]:
+            continue
+        alive_g = sorted({r["r"]["recovery"]["n_alive"] for r in sub})
+        ratios = {
+            m: stats([cell(r, m, "one") / cell(r, m, "zero") for r in sub])["mean"]
+            for m in ("ci_masked", "stoch_masked", "adversarial")
+        }
+        out.append(
+            f"Recipe comparison ({group_label(g)}, seed{'s' if len(sub) > 1 else ''} "
+            f"{', '.join(str(r['seed']) for r in sub)}). Alive components: {', '.join(map(str, alive_g))} "
+            f"against {true} true terms; matched cosine {rng(stats([r['r']['recovery']['matched_cosine_mean'] for r in sub]), lambda v: f'{v:.4f}')}; "
+            f"E_comp = {rng(stats([r['r']['vpd']['leakage']['E_comp'] for r in sub]))}; "
+            f"E_Δ = {rng(stats([r['r']['vpd']['leakage']['E_delta'] for r in sub]), lambda v: f'{v:.4f}')}. Holding the delta at mask 1 "
+            f"multiplies the error by {ratios['ci_masked']:.2f} under causal-importance masks, {ratios['stoch_masked']:.2f} "
+            f"under stochastic masks and {ratios['adversarial']:.2f} under shared adversarial masks, so under this "
+            f"recipe the delta has "
+            + ("almost no effect on the masked errors." if all(abs(v - 1) < 0.05 for v in ratios.values()) else "a visible effect on the masked errors.")
+        )
 
     by_seed: dict[tuple[str, int], dict[int, dict]] = {}
     for r in runs:
