@@ -63,13 +63,53 @@ def build_ground_truth(seed: int, d: int = D, rank: int = RANK) -> tuple[Tensor,
     return u_true.float(), v_true.float()
 
 
-class SparseDirectionDataset(Dataset[Tensor]):
-    """``x = a @ V_true.T`` with ``a_i = Bernoulli(p) * Uniform(0, 1)``."""
+def build_weight(seed: int, matrix_noise: float = 0.0) -> tuple[Tensor, Tensor, Tensor, Tensor, Tensor]:
+    """``(W, W_clean, noise, U_true, V_true)``.
 
-    def __init__(self, v_true: Tensor, feature_probability: float, generator: torch.Generator):
+    ``W = W_clean + noise`` with ``W_clean = U_true @ V_true.T`` (rank exactly 300) and ``noise``
+    a Gaussian matrix scaled so that ``||noise||_F = matrix_noise * ||W_clean||_F``. With
+    ``matrix_noise = 0`` the weight is the clean matrix, bit for bit.
+    """
+    u_true, v_true = build_ground_truth(seed)
+    w_clean = u_true @ v_true.T
+    if matrix_noise == 0.0:
+        return w_clean, w_clean, torch.zeros_like(w_clean), u_true, v_true
+    g = torch.Generator().manual_seed(2_000_003 + seed)
+    e = torch.randn(w_clean.shape, generator=g, dtype=torch.float64)
+    noise = (e * (matrix_noise * w_clean.double().norm() / e.norm())).float()
+    return w_clean + noise, w_clean, noise, u_true, v_true
+
+
+def input_noise_scale(input_noise: float, v_true: Tensor, feature_probability: float) -> float:
+    """Standard deviation per coordinate of the dense input noise.
+
+    Chosen so that ``E||noise||^2 = input_noise^2 * E||x_clean||^2``. For the sparse inputs
+    ``E||x_clean||^2 = rank * p * E[u^2] = rank * p / 3`` (``u`` uniform on [0, 1], ``V_true``
+    orthonormal), and the noise has ``d`` independent coordinates.
+    """
+    d, rank = v_true.shape
+    return input_noise * (rank * feature_probability / 3 / d) ** 0.5
+
+
+class SparseDirectionDataset(Dataset[Tensor]):
+    """``x = a @ V_true.T`` with ``a_i = Bernoulli(p) * Uniform(0, 1)``, plus optional dense noise.
+
+    ``input_noise`` is the relative level of an isotropic Gaussian term added on every input
+    coordinate (see :func:`input_noise_scale`); at 0 no random number is drawn for it, so the
+    stream of inputs is unchanged.
+    """
+
+    def __init__(
+        self,
+        v_true: Tensor,
+        feature_probability: float,
+        generator: torch.Generator,
+        input_noise: float = 0.0,
+    ):
         self.v_true = v_true
         self.p = feature_probability
         self.generator = generator
+        self.noise_std = input_noise_scale(input_noise, v_true, feature_probability)
 
     def __len__(self) -> int:
         return 2**31
@@ -78,7 +118,10 @@ class SparseDirectionDataset(Dataset[Tensor]):
         shape = (batch_size, self.v_true.shape[1])
         active = torch.rand(shape, generator=self.generator) < self.p
         a = torch.rand(shape, generator=self.generator) * active
-        return a @ self.v_true.T
+        x = a @ self.v_true.T
+        if self.noise_std > 0:
+            x = x + self.noise_std * torch.randn(x.shape, generator=self.generator)
+        return x
 
 
 def make_config(
@@ -220,6 +263,41 @@ def recovery(
     }
 
 
+@torch.no_grad()
+def noise_recovery(
+    w: Tensor, component_sum: Tensor, w_clean: Tensor, noise: Tensor, v_true: Tensor, x_clean: Tensor
+) -> dict[str, float]:
+    """Where the matrix noise ends up, for a decomposition ``W = component_sum + delta``.
+
+    ``delta - noise = W_clean - component_sum``, so one distance measures both how close the
+    component sum is to the clean matrix and how close the delta is to the noise; it is reported
+    under both normalisations. ``noise_in_delta`` is the projection coefficient
+    ``<delta, noise> / ||noise||^2`` (1: the delta contains the whole noise; 0: none of it), also
+    split into the part of the noise that acts on the span of the clean inputs and the part that
+    acts on its orthogonal complement. The last two numbers compare outputs on clean inputs:
+    the error of the component sum against the clean matrix, and the error the noisy matrix
+    itself has (a component sum below that figure has removed noise).
+    """
+    w, s, c, n = w.double(), component_sum.double(), w_clean.double(), noise.double()
+    delta = w - s
+    proj = v_true.double() @ v_true.double().T
+    n_in, n_out = n @ proj, n - n @ proj
+    d_in, d_out = delta @ proj, delta - delta @ proj
+    x = x_clean.double()
+    clean_out = x @ c.T
+    den = clean_out.pow(2).sum()
+    eps = 1e-300
+    return {
+        "delta_minus_noise_over_noise": float((delta - n).pow(2).sum() / n.pow(2).sum().clamp_min(eps)),
+        "sum_minus_clean_over_clean": float((s - c).pow(2).sum() / c.pow(2).sum()),
+        "noise_in_delta": float((delta * n).sum() / n.pow(2).sum().clamp_min(eps)),
+        "noise_in_delta_on_input_span": float((d_in * n_in).sum() / n_in.pow(2).sum().clamp_min(eps)),
+        "noise_in_delta_off_input_span": float((d_out * n_out).sum() / n_out.pow(2).sum().clamp_min(eps)),
+        "components_vs_clean_rel_mse": float((x @ s.T - clean_out).pow(2).sum() / den),
+        "noisy_weight_vs_clean_rel_mse": float((x @ w.T - clean_out).pow(2).sum() / den),
+    }
+
+
 def measure(
     model: ComponentModel,
     groups: list[list[Tensor]],
@@ -259,22 +337,30 @@ def measure(
     return {"grid": stats.summary(), "leakage": leak.compute()[MODULE]}
 
 
-def eval_groups(v_true: Tensor, p: float, seed: int, n_groups: int, batch: int) -> list[list[Tensor]]:
+def eval_groups(
+    v_true: Tensor, p: float, seed: int, n_groups: int, batch: int, input_noise: float = 0.0
+) -> list[list[Tensor]]:
     gen = torch.Generator().manual_seed(9_000_000 + seed)
-    ds = SparseDirectionDataset(v_true, p, gen)
+    ds = SparseDirectionDataset(v_true, p, gen, input_noise)
     return [[ds.generate_batch(batch)] for _ in range(n_groups)]
+
+
+def clean_inputs(v_true: Tensor, p: float, seed: int, n: int = 4096) -> Tensor:
+    """Noise-free inputs for the comparison against the clean matrix."""
+    gen = torch.Generator().manual_seed(9_500_000 + seed)
+    return SparseDirectionDataset(v_true, p, gen).generate_batch(n)
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(args.threads)
-    u_true, v_true = build_ground_truth(args.seed)
-    target = ToyTarget(u_true @ v_true.T)
+    w, w_clean, noise, u_true, v_true = build_weight(args.seed, args.matrix_noise)
+    target = ToyTarget(w)
     target.eval()
     target.requires_grad_(False)
     # exact rank 300 up to float32 rounding of the stored weight (hence the tolerance)
-    assert torch.linalg.matrix_rank(target.lin.weight.double(), rtol=1e-5).item() == RANK
+    assert torch.linalg.matrix_rank(w_clean.double(), rtol=1e-5).item() == RANK
 
     config = make_config(
         recipe=args.recipe, seed=args.seed, steps=args.steps, C=args.C,
@@ -286,7 +372,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if not checkpoint.exists():
         set_seed(args.seed)
         gen = torch.Generator().manual_seed(args.seed)
-        ds = SparseDirectionDataset(v_true, args.p, gen)
+        ds = SparseDirectionDataset(v_true, args.p, gen, args.input_noise)
         loader = DatasetGeneratedDataLoader(ds, batch_size=args.batch_size, shuffle=False)
         t0 = time.time()
         optimize(
@@ -297,7 +383,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         train_seconds = time.time() - t0
 
     model = load_trained(target, config, checkpoint)
-    groups = eval_groups(v_true, args.p, args.seed, args.n_groups, args.batch_size)
+    groups = eval_groups(v_true, args.p, args.seed, args.n_groups, args.batch_size, args.input_noise)
     torch.manual_seed(50_000 + args.seed)
 
     results: dict[str, Any] = {
@@ -309,6 +395,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                  "n_stoch_samples": args.n_stoch_samples, "n_pgd_restarts": args.n_pgd_restarts},
         "recovery": recovery(model, u_true, v_true, [g[0] for g in groups], config.ci_alive_threshold),
     }  # fmt: skip
+    if args.matrix_noise > 0:
+        results["noise_recovery"] = noise_recovery(
+            w, model.components[MODULE].weight, w_clean, noise, v_true,
+            clean_inputs(v_true, args.p, args.seed),
+        )  # fmt: skip
     results["vpd"] = measure(
         model, groups, zero_ci=False, modes=me.ALL_MODES, n_stoch_samples=args.n_stoch_samples,
         n_pgd_restarts=args.n_pgd_restarts, per_datapoint_adversary=True,
@@ -342,6 +433,10 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=4096)
     ap.add_argument("--importance-coeff", type=float, default=1e-4)
     ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--matrix-noise", type=float, default=0.0,
+                    help="Frobenius norm of the Gaussian noise added to W, relative to the clean W")  # fmt: skip
+    ap.add_argument("--input-noise", type=float, default=0.0,
+                    help="root-mean-square norm of dense Gaussian input noise, relative to the clean input")  # fmt: skip
     ap.add_argument("--n-groups", type=int, default=10)
     ap.add_argument("--n-random-groups", type=int, default=3)
     ap.add_argument("--n-stoch-samples", type=int, default=4)

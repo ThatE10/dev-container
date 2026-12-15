@@ -566,11 +566,12 @@ addEventListener('scroll',hide,{passive:true});
 """
 
 
-def build_html(runs: list[dict[str, Any]], status: str, pending: list[str]) -> str:
+def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extra: tuple[list[str], str, str] | None = None) -> str:
     groups = list(dict.fromkeys(r["group"] for r in runs))
     main_group = max(groups, key=lambda g: (sum(r["group"] == g for r in runs), g[0] == "tms", -g[1]))
     main = [r for r in runs if r["group"] == main_group]
-    finds = findings(runs, main)
+    finds = findings(runs, main) + (extra[0] if extra else [])
+    extra_html = extra[1] if extra else ""
     a = main[0]["r"]["args"]
     e = main[0]["r"]["eval"]
     n = len(main)
@@ -668,6 +669,8 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str]) -> s
   </div>
 </section>
 
+{extra_html}
+
 <section>
   <h2>Every run</h2>
   <div class="card">
@@ -725,7 +728,7 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str]) -> s
 """
 
 
-def build_md(runs: list[dict[str, Any]], dirs: list[Path], status: str, pending: list[str]) -> str:
+def build_md(runs: list[dict[str, Any]], dirs: list[Path], status: str, pending: list[str], extra: tuple[list[str], str, str] | None = None) -> str:
     groups = list(dict.fromkeys(r["group"] for r in runs))
     main_group = max(groups, key=lambda g: (sum(r["group"] == g for r in runs), g[0] == "tms", -g[1]))
     main = [r for r in runs if r["group"] == main_group]
@@ -742,7 +745,9 @@ def build_md(runs: list[dict[str, Any]], dirs: list[Path], status: str, pending:
         "## Findings",
         "",
     ]
-    out += [f"{i + 1}. {t}" for i, t in enumerate(findings(runs, main))]
+    out += [f"{i + 1}. {t}" for i, t in enumerate(findings(runs, main) + (extra[0] if extra else []))]
+    if extra and extra[2]:
+        out += ["", extra[2]]
     out += ["", "## Limits", ""]
     out += [
         "- The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer "
@@ -761,12 +766,25 @@ def main() -> None:
     p.add_argument("--runs", nargs="+", type=Path, required=True)
     p.add_argument("--out-html", type=Path, required=True)
     p.add_argument("--out-md", type=Path, required=True)
+    p.add_argument("--sweep", nargs="*", type=Path, default=[], help="run directories of the sparsity sweep")
+    p.add_argument("--noise", nargs="*", type=Path, default=[], help="run directories of the noise conditions")
+    p.add_argument("--closed-form", type=Path, default=None, help="srspd_closed_form.json")
     p.add_argument("--status", default="final")
     p.add_argument("--pending", nargs="*", default=[])
     args = p.parse_args()
     runs = load_runs(args.runs)
-    args.out_html.write_text(build_html(runs, args.status, args.pending))
-    args.out_md.write_text(build_md(runs, args.runs, args.status, args.pending))
+    extra = None
+    if args.sweep or args.noise or args.closed_form:
+        from delta_leakage import report_extra
+
+        groups = list(dict.fromkeys(r["group"] for r in runs))
+        main_group = max(groups, key=lambda g: (sum(r["group"] == g for r in runs), g[0] == "tms", -g[1]))
+        cf = json.loads(args.closed_form.read_text()) if args.closed_form else None
+        extra = report_extra.build(
+            load_runs(args.sweep), load_runs(args.noise), cf, [r for r in runs if r["group"] == main_group]
+        )
+    args.out_html.write_text(build_html(runs, args.status, args.pending, extra))
+    args.out_md.write_text(build_md(runs, args.runs, args.status, args.pending, extra))
     print(f"wrote {args.out_html} ({args.out_html.stat().st_size:,} bytes) and {args.out_md}")
 
 

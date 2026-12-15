@@ -69,3 +69,40 @@ def random_components(
             for name, comp in model.components.items():
                 comp.V.copy_(saved[name][0])
                 comp.U.copy_(saved[name][1])
+
+
+@contextmanager
+def given_components(
+    model: ComponentModel, factors: dict[str, tuple[Tensor, Tensor]]
+) -> Iterator[dict[str, int]]:
+    """Temporarily replace the components of the named modules by given factor pairs.
+
+    ``factors[name] = (A, B)`` with ``A`` of shape ``(d_out, r)`` and ``B`` of shape ``(r, d_in)``:
+    the module's components become the ``r`` rank-1 terms ``A[:, k] B[k, :]`` (their sum is
+    ``A @ B``), the unused slots are zero, and the delta becomes ``W - A @ B`` through the model's
+    own ``calc_weight_deltas``. Restores the trained components on exit. Yields ``r`` per module.
+    """
+    saved = {
+        name: (model.components[name].V.detach().clone(), model.components[name].U.detach().clone())
+        for name in factors
+    }
+    used: dict[str, int] = {}
+    try:
+        with torch.no_grad():
+            for name, (a, b) in factors.items():
+                comp = model.components[name]
+                r = a.shape[1]
+                assert b.shape[0] == r and r <= comp.V.shape[1], (a.shape, b.shape, comp.V.shape)
+                v_new = torch.zeros_like(comp.V)  # (d_in, C)
+                u_new = torch.zeros_like(comp.U)  # (C, d_out)
+                v_new[:, :r] = b.T.to(comp.V)
+                u_new[:r, :] = a.T.to(comp.U)
+                comp.V.copy_(v_new)
+                comp.U.copy_(u_new)
+                used[name] = r
+        yield used
+    finally:
+        with torch.no_grad():
+            for name, (v_old, u_old) in saved.items():
+                model.components[name].V.copy_(v_old)
+                model.components[name].U.copy_(u_old)
