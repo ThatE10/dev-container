@@ -10,6 +10,12 @@ inputs to that matrix (one row per token position):
   ``U_r`` the leading left singular vectors of ``W X_fit^T``; its leakage on separate evaluation
   inputs for every ``r``, the rank at which it equals VPD's leakage, and its leakage at VPD's
   own rank budget.
+* VPD under its own masks: the same leakage with the causal-importance masks applied per token
+  position (and with the masks rounded at the aliveness threshold), the number of components
+  per position that uses, and the closed-form rank that reaches the same leakage.
+* The like-for-like comparison: the alive VPD components alone (those whose causal importance
+  exceeds the aliveness threshold on some evaluation position) against the closed form at a rank
+  equal to their number.
 * The model's cross-entropy with the chosen matrices replaced by each set of components (delta
   removed), against the unmodified model.
 
@@ -41,6 +47,7 @@ from delta_leakage.real_eval import group_iterator, load_decomposition
 from param_decomp.models.component_model import ComponentModel
 
 LAM_REL = [1e-8, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 3e-2, 1e-1]
+ALIVE_THRESHOLDS = [0.0, 0.01, 0.1, 0.5]
 
 
 def layer_of(name: str) -> int | None:
@@ -82,6 +89,35 @@ class Grams:
         self.n += x.shape[0]  # token positions (the same for every module)
 
 
+class MaskedLeakage:
+    """Leakage of the components of one matrix under per-position masks, from its definition:
+    ``||sum_c m_c(x) A_c B_c x - W x||^2 / ||W x||^2`` summed over token positions, for the
+    causal-importance masks and for the masks rounded at the aliveness threshold; with the
+    number of components per position that each uses."""
+
+    def __init__(self, names: list[str], threshold: float) -> None:
+        self.names, self.threshold = names, threshold
+        self.acc = {n: {"num_ci": 0.0, "num_rounded": 0.0, "den": 0.0, "l0": 0.0, "positions": 0} for n in names}
+
+    def update(self, model: ComponentModel, inputs: dict[str, Tensor], ci: dict[str, Tensor]) -> None:
+        for n in self.names:
+            comp, x, m = model.components[n], inputs[n], ci[n]
+            acts = x @ comp.V  # (..., C): B_c x for every component
+            target = (x @ model.target_weight(n).T).double()
+            a = self.acc[n]
+            on = (m > self.threshold).to(acts.dtype)
+            a["num_ci"] += float((((acts * m) @ comp.U).double() - target).pow(2).sum())
+            a["num_rounded"] += float((((acts * on) @ comp.U).double() - target).pow(2).sum())
+            a["den"] += float(target.pow(2).sum())
+            a["l0"] += float(on.sum())
+            a["positions"] += on[..., 0].numel()
+
+    def summary(self, n: str) -> dict[str, float]:
+        a = self.acc[n]
+        return {"E_comp_ci_masks_eval": a["num_ci"] / a["den"], "E_comp_rounded_masks_eval": a["num_rounded"] / a["den"],
+                "components_per_position": a["l0"] / a["positions"]}  # fmt: skip
+
+
 def quad(m: Tensor, g: Tensor) -> float:
     """``tr(M G M^T) = ||M X^T||_F^2``."""
     return float(((m @ g) * m).sum())
@@ -95,8 +131,13 @@ def coala_from_gram(w: Tensor, g_fit: Tensor) -> tuple[Tensor, Tensor]:
     return evecs[:, order], evals[order].clamp_min(0)
 
 
-def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: int, c: int) -> tuple[dict[str, Any], Tensor, Tensor]:
-    """Leakage of the VPD component sum ``s`` and of COALA at every rank, for one matrix."""
+def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: int, c: int,
+                  masked: dict[str, float] | None = None, s_alive: Tensor | None = None,
+                  alive_by_threshold: dict[str, int] | None = None) -> tuple[dict[str, Any], Tensor, Tensor]:  # fmt: skip
+    """Leakage of the VPD component sum ``s`` and of COALA at every rank, for one matrix.
+
+    ``s_alive`` is the sum of the alive components only (the same number of rank-1 terms as the
+    closed form is given at the alive budget)."""
     w, s = w.double().cpu(), s.double().cpu()
     delta = w - s
     dmin = min(w.shape)
@@ -111,6 +152,12 @@ def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: 
         "component_sum_rank": int(torch.linalg.matrix_rank(s, rtol=1e-6)),
     }
     vpd["cross_eval"] = 1 - vpd["E_comp_eval"] - vpd["E_delta_eval"]
+    vpd.update(masked or {})
+    if s_alive is not None:
+        s_alive = s_alive.double().cpu()
+        vpd["E_comp_alive_only_eval"] = quad(w - s_alive, g_eval) / den_eval
+        vpd["alive_sum_rank"] = int(torch.linalg.matrix_rank(s_alive, rtol=1e-6))
+    vpd["n_alive_by_threshold"] = alive_by_threshold or {}
 
     u, s2 = coala_from_gram(w, g_fit)
     k = min(dmin, int((s2 > 0).sum()))
@@ -123,8 +170,11 @@ def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: 
     def at(curve: Tensor, r: int) -> float:
         return 1.0 if r <= 0 else float(curve[min(r, dmin) - 1])
 
-    below = (eval_curve <= vpd["E_comp_eval"]).nonzero()
-    r_match = int(below[0]) + 1 if len(below) else None
+    def first_rank_reaching(level: float) -> int | None:
+        below = (eval_curve <= level).nonzero()
+        return int(below[0]) + 1 if len(below) else None
+
+    r_match = first_rank_reaching(vpd["E_comp_eval"])
     budget = min(n_alive, dmin)
     rank_points = sorted({1, *[max(1, round(dmin * f)) for f in (0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)]})
     s2_rel = s2[:dmin] / s2[0]
@@ -132,8 +182,16 @@ def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: 
         "d_out": w.shape[0], "d_in": w.shape[1], "max_rank": dmin, "response_rank_positive": k,
         "rank_matching_vpd_leakage": r_match,
         "rank_budget_alive": budget,
+        "rank_matching_vpd_ci_masked_leakage":
+            first_rank_reaching(masked["E_comp_ci_masks_eval"]) if masked else None,
+        "E_comp_eval_at_components_per_position":
+            at(eval_curve, max(1, round(masked["components_per_position"]))) if masked else None,
         "E_comp_eval_at_alive_budget": at(eval_curve, budget),
         "E_comp_eval_at_vpd_sum_rank": at(eval_curve, vpd["component_sum_rank"]),
+        "E_comp_eval_at_alive_by_threshold":
+            {k: at(eval_curve, min(v, dmin)) for k, v in (alive_by_threshold or {}).items()},
+        "rank_matching_vpd_alive_only_leakage":
+            first_rank_reaching(vpd["E_comp_alive_only_eval"]) if s_alive is not None else None,
         "E_comp_eval_by_rank": {str(r): at(eval_curve, r) for r in rank_points},
         "E_comp_fit_by_rank": {str(r): at(fit_curve, r) for r in rank_points},
         "rank_at_lam_rel": {f"{lam:g}": int((s2_rel > lam).sum()) for lam in LAM_REL},
@@ -144,17 +202,21 @@ def matrix_report(w: Tensor, s: Tensor, g_fit: Tensor, g_eval: Tensor, n_alive: 
 
 @torch.no_grad()
 def cross_entropy(model: ComponentModel, prepare: me.PrepareFn, batches: list[Tensor], names: list[str] | None,
-                  weight_deltas: dict[str, Tensor] | None) -> dict[str, float]:  # fmt: skip
+                  weight_deltas: dict[str, Tensor] | None, ci_masks: bool = False,
+                  fixed: dict[str, Tensor] | None = None) -> dict[str, float]:  # fmt: skip
     """Cross-entropy and KL to the target with the components of ``names`` in place of their
-    matrices (all masks 1, delta removed); ``names=None`` gives the unmodified model."""
+    matrices (delta removed; all masks 1, the causal-importance masks with ``ci_masks``, or one
+    fixed 0/1 mask per module with ``fixed``); ``names=None`` gives the unmodified model."""
     ce = kl = n = 0.0
     for mb in batches:
         p = prepare(mb)
         if names is None:
             out = p.target_out
         else:
-            ones = {k: torch.ones_like(p.ci[k]) for k in names}
-            out = model(p.batch, mask_infos=me.fixed_mask_infos(ones, {k: weight_deltas[k] for k in names}, "zero"))
+            masks = {k: p.ci[k] if ci_masks else torch.ones_like(p.ci[k]) for k in names}
+            if fixed is not None:
+                masks = {k: fixed[k].to(p.ci[k]).expand_as(p.ci[k]) for k in names}
+            out = model(p.batch, mask_infos=me.fixed_mask_infos(masks, {k: weight_deltas[k] for k in names}, "zero"))
         sc = me.lm_score(out, p.target_out, p.batch)
         ce, kl, n = ce + sc["ce"][0], kl + sc["kl"][0], n + sc["ce"][1]
     return {"ce": ce / n, "kl": kl / n, "tokens": n}
@@ -165,6 +227,8 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
     prepare = me.make_prepare(model, sampling)
     g_fit, g_eval = Grams(names), Grams(names)
     fired = {n: torch.zeros(model.module_to_c[n], dtype=torch.bool) for n in names}
+    peak = {n: torch.full((model.module_to_c[n],), -float("inf")) for n in names}
+    masked = MaskedLeakage(names, alive_threshold)
     t0 = time.time()
     with torch.no_grad():
         for mb in fit:
@@ -172,35 +236,52 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
         for mb in evals:
             p = prepare(mb)
             g_eval.update(p.inputs)
+            masked.update(model, p.inputs, p.ci)
             for n in names:
-                fired[n] |= (p.ci[n] > alive_threshold).reshape(-1, p.ci[n].shape[-1]).any(0).cpu()
+                flat = p.ci[n].reshape(-1, p.ci[n].shape[-1])
+                fired[n] |= (flat > alive_threshold).any(0).cpu()
+                peak[n] = torch.maximum(peak[n], flat.max(0).values.float().cpu())
     log(f"[grams] {g_fit.n} fit positions, {g_eval.n} evaluation positions, {time.time() - t0:.0f}s")
 
     weight_deltas = {k: v.detach() for k, v in model.calc_weight_deltas().items()}
     out: dict[str, Any] = {"matrices": {}, "fit_positions": g_fit.n, "eval_positions": g_eval.n}
     factors_match: dict[str, tuple[Tensor, Tensor]] = {}
     factors_budget: dict[str, tuple[Tensor, Tensor]] = {}
+    factors_ci: dict[str, tuple[Tensor, Tensor]] = {}
     for n in names:
         w = model.target_weight(n).detach()
         comp = model.components[n]
-        rep, u, _ = matrix_report(w, comp.weight.detach(), g_fit.g[n], g_eval.g[n], int(fired[n].sum()), comp.V.shape[1])
+        alive = fired[n].to(comp.V.device)
+        s_alive = (comp.V[:, alive] @ comp.U[alive]).T.detach()
+        by_threshold = {f"{t:g}": int((peak[n] > t).sum()) for t in ALIVE_THRESHOLDS}
+        rep, u, _ = matrix_report(w, comp.weight.detach(), g_fit.g[n], g_eval.g[n], int(fired[n].sum()),
+                                  comp.V.shape[1], masked.summary(n), s_alive, by_threshold)  # fmt: skip
         out["matrices"][n] = rep
         w64 = w.double().cpu()
         cap = min(comp.V.shape[1], *w.shape)
         r_match = rep["coala"]["rank_matching_vpd_leakage"] or cap
-        for r, store in ((min(r_match, cap), factors_match), (min(rep["coala"]["rank_budget_alive"], cap), factors_budget)):
+        r_ci = rep["coala"]["rank_matching_vpd_ci_masked_leakage"] or cap
+        for r, store in ((min(r_match, cap), factors_match), (min(rep["coala"]["rank_budget_alive"], cap), factors_budget),
+                         (min(r_ci, cap), factors_ci)):  # fmt: skip
             a = u[:, :r]
             store[n] = (a.to(w), (a.T @ w64).to(w))
         v, c = rep["vpd"], rep["coala"]
-        log(f"[matrix] {n}: VPD E_comp {v['E_comp_eval']:.4g} (alive {v['n_alive']}/{v['C']}, sum rank "
-            f"{v['component_sum_rank']}/{c['max_rank']}); closed form reaches it at rank {c['rank_matching_vpd_leakage']}, "
-            f"and has {c['E_comp_eval_at_alive_budget']:.4g} at rank {c['rank_budget_alive']}")  # fmt: skip
+        log(f"[matrix] {n}: VPD E_comp all on {v['E_comp_eval']:.4g} (alive {v['n_alive']}/{v['C']}, sum rank "
+            f"{v['component_sum_rank']}/{c['max_rank']}), causal-importance masks {v['E_comp_ci_masks_eval']:.4g} "
+            f"at {v['components_per_position']:.1f} components per position; closed form reaches the first at rank "
+            f"{c['rank_matching_vpd_leakage']}, the second at rank {c['rank_matching_vpd_ci_masked_leakage']}, "
+            f"and has {c['E_comp_eval_at_alive_budget']:.4g} at rank {c['rank_budget_alive']}, where the alive VPD "
+            f"components alone have {v['E_comp_alive_only_eval']:.4g}")  # fmt: skip
 
     # ---- the model's loss with the chosen matrices replaced (delta removed) ----
     loss: dict[str, Any] = {"target": cross_entropy(model, prepare, evals, None, None)}
     loss["vpd_components"] = cross_entropy(model, prepare, evals, names, weight_deltas)
+    loss["vpd_components_ci_masks"] = cross_entropy(model, prepare, evals, names, weight_deltas, ci_masks=True)
+    loss["vpd_alive_components"] = cross_entropy(model, prepare, evals, names, weight_deltas,
+                                                 fixed={n: fired[n].float() for n in names})  # fmt: skip
     for label, factors in (("closed_form_at_rank_matching_vpd_leakage", factors_match),
-                           ("closed_form_at_alive_budget", factors_budget)):  # fmt: skip
+                           ("closed_form_at_alive_budget", factors_budget),
+                           ("closed_form_at_rank_matching_vpd_ci_masked_leakage", factors_ci)):  # fmt: skip
         with given_components(model, factors) as used:
             wd = {k: v.detach() for k, v in model.calc_weight_deltas().items()}
             loss[label] = {**cross_entropy(model, prepare, evals, names, wd), "ranks": used}
@@ -217,6 +298,16 @@ def compare(model: ComponentModel, sampling: str, fit: list[Tensor], evals: list
             1 for m in ms if m["coala"]["E_comp_eval_at_alive_budget"] < m["vpd"]["E_comp_eval"]),
         "closed_form_lower_cross_entropy_at_alive_budget":
             loss["closed_form_at_alive_budget"]["ce"] < loss["vpd_components"]["ce"],
+        # the like-for-like comparison: the same number of rank-1 terms on both sides
+        "closed_form_lower_leakage_than_alive_vpd_components_at_equal_count": sum(
+            1 for m in ms if m["coala"]["E_comp_eval_at_alive_budget"] < m["vpd"]["E_comp_alive_only_eval"]),
+        "closed_form_lower_cross_entropy_than_alive_vpd_components_at_equal_count":
+            loss["closed_form_at_alive_budget"]["ce"] < loss["vpd_alive_components"]["ce"],
+        "closed_form_reaches_vpd_ci_masked_leakage_within_alive_budget": sum(
+            1 for m in ms if m["coala"]["rank_matching_vpd_ci_masked_leakage"] is not None
+            and m["coala"]["rank_matching_vpd_ci_masked_leakage"] <= m["coala"]["rank_budget_alive"]),
+        "closed_form_lower_leakage_at_components_per_position": sum(
+            1 for m in ms if m["coala"]["E_comp_eval_at_components_per_position"] < m["vpd"]["E_comp_ci_masks_eval"]),
     }  # fmt: skip
     return out
 

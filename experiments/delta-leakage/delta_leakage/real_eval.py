@@ -82,6 +82,17 @@ def load_target(config: Config, target_dir: Path) -> tuple[torch.nn.Module, Path
         state = load_file(str(weights))
     else:
         state = torch.load(weights, map_location="cpu", weights_only=True)
+    state = {k.replace("_orig_mod.", ""): v for k, v in state.items()}
+    # A file written without duplicated tensors holds one name per tied weight (the embedding and
+    # the output head here); every other key must be present, and none may be unexpected.
+    by_id: dict[int, list[str]] = {}
+    for name, param in target.named_parameters(remove_duplicate=False):
+        by_id.setdefault(id(param), []).append(name)
+    for names in by_id.values():
+        have = [n for n in names if n in state]
+        for n in names:
+            if n not in state and have:
+                state[n] = state[have[0]]
     target.load_state_dict(state, strict=True)
     target.eval()
     target.requires_grad_(False)

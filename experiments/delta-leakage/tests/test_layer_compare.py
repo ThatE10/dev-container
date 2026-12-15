@@ -70,7 +70,35 @@ def test_compare_matches_direct_leakage_and_the_closed_form_is_exact_at_full_ran
     assert set(res["verdict"]) == {
         "matrices", "closed_form_reaches_vpd_leakage_below_vpd_sum_rank",
         "closed_form_lower_leakage_at_alive_budget", "closed_form_lower_cross_entropy_at_alive_budget",
+        "closed_form_reaches_vpd_ci_masked_leakage_within_alive_budget",
+        "closed_form_lower_leakage_at_components_per_position",
+        "closed_form_lower_leakage_than_alive_vpd_components_at_equal_count",
+        "closed_form_lower_cross_entropy_than_alive_vpd_components_at_equal_count",
     }  # fmt: skip
+    for n in names:  # every component is alive at this threshold, so the alive sum is the whole sum
+        v = res["matrices"][n]["vpd"]
+        assert abs(v["E_comp_alive_only_eval"] - v["E_comp_eval"]) < 1e-9 * max(1.0, v["E_comp_eval"])
+    assert abs(loss["vpd_alive_components"]["ce"] - loss["vpd_components"]["ce"]) < 1e-6
+    assert "vpd_components_ci_masks" in loss and "closed_form_at_rank_matching_vpd_ci_masked_leakage" in loss
+
+
+def test_masked_leakage_with_all_masks_on_equals_the_unmasked_leakage():
+    model, config = miniature()
+    names = [n for n in model.module_to_c if lc.layer_of(n) == 1]
+    gen = torch.Generator().manual_seed(2)
+    evals = [torch.randint(0, 50, (4, 8), generator=gen) for _ in range(3)]
+    prepare = me.make_prepare(model, config.sampling)
+    masked, leak = lc.MaskedLeakage(names, threshold=-1.0), LeakageAccumulator(model)
+    for mb in evals:
+        p = prepare(mb)
+        masked.update(model, p.inputs, {k: torch.ones_like(v) for k, v in p.ci.items()})
+        leak.update(p.inputs)
+    direct = leak.compute()
+    for n in names:
+        got = masked.summary(n)
+        assert abs(got["E_comp_ci_masks_eval"] - direct[n]["E_comp"]) < 1e-5 * max(1.0, direct[n]["E_comp"])
+        assert abs(got["E_comp_rounded_masks_eval"] - got["E_comp_ci_masks_eval"]) < 1e-12
+        assert got["components_per_position"] == model.module_to_c[n]
 
 
 def test_replacing_matrices_by_closed_form_components_at_full_rank_keeps_the_model():
