@@ -566,6 +566,20 @@ addEventListener('scroll',hide,{passive:true});
 """
 
 
+# The first limit depends on whether results from the 4-layer model are part of the report.
+MODEL_LIMIT = {
+    "text": "The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer language "
+    "model (run s-55ea3f9b) have not been run; nothing here is evidence about that model."
+}
+MODEL_LIMIT_WITH_RESULTS = (
+    "The toy measures squared error on one linear map. On the 4-layer language model (run s-55ea3f9b) only the comparison "
+    "of the VPD components with the closed form is reported, with the delta removed; the grid of stochastic and adversarial "
+    "masks with the delta removed or held at causal importance 1 has not been run on that model. That comparison uses one "
+    "validation shard (separate token positions for fitting and for evaluation), a processor, and no bf16 autocast, and the "
+    "closed form is fitted per matrix on the inputs of the unmodified model."
+)
+
+
 def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extra: tuple[list[str], str, str] | None = None) -> str:
     groups = list(dict.fromkeys(r["group"] for r in runs))
     main_group = max(groups, key=lambda g: (sum(r["group"] == g for r in runs), g[0] == "tms", -g[1]))
@@ -708,8 +722,7 @@ def build_html(runs: list[dict[str, Any]], status: str, pending: list[str], extr
 <section>
   <h2>Limits of this report</h2>
   <ul class="plain">
-    <li>The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer language model
-    (run <code>s-55ea3f9b</code>) have not been run; nothing here is evidence about that model.</li>
+    <li>{esc(MODEL_LIMIT["text"])}</li>
     <li>The adversarial recipe trains with a one-step adversary, because the reference code restricts the paper's
     persistent adversary to language-model tasks.</li>
     <li>The toy uses batch 1,024 and not the 4,096 first planned, for training speed on four processor cores.</li>
@@ -750,8 +763,7 @@ def build_md(runs: list[dict[str, Any]], dirs: list[Path], status: str, pending:
         out += ["", extra[2]]
     out += ["", "## Limits", ""]
     out += [
-        "- The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer "
-        "language model (run `s-55ea3f9b`) have not been run; nothing here is evidence about that model.",
+        "- " + MODEL_LIMIT["text"],
         "- The adversarial recipe trains with a one-step adversary, because the reference code restricts the "
         "paper's persistent adversary to language-model tasks.",
         "- The toy uses batch 1,024 and not the 4,096 first planned, for training speed on four processor cores.",
@@ -769,6 +781,7 @@ def main() -> None:
     p.add_argument("--sweep", nargs="*", type=Path, default=[], help="run directories of the sparsity sweep")
     p.add_argument("--noise", nargs="*", type=Path, default=[], help="run directories of the noise conditions")
     p.add_argument("--closed-form", type=Path, default=None, help="srspd_closed_form.json")
+    p.add_argument("--real", type=Path, default=None, help="layer_compare.json of the 4-layer model")
     p.add_argument("--status", default="final")
     p.add_argument("--pending", nargs="*", default=[])
     args = p.parse_args()
@@ -783,6 +796,12 @@ def main() -> None:
         extra = report_extra.build(
             load_runs(args.sweep), load_runs(args.noise), cf, [r for r in runs if r["group"] == main_group]
         )
+    if args.real:
+        from delta_leakage import report_real
+
+        MODEL_LIMIT["text"] = MODEL_LIMIT_WITH_RESULTS
+        rf, rh, rm = report_real.build(json.loads(args.real.read_text()))
+        extra = (extra[0] + rf, extra[1] + rh, extra[2] + "\n" + rm) if extra else (rf, rh, rm)
     args.out_html.write_text(build_html(runs, args.status, args.pending, extra))
     args.out_md.write_text(build_md(runs, args.runs, args.status, args.pending, extra))
     print(f"wrote {args.out_html} ({args.out_html.stat().st_size:,} bytes) and {args.out_md}")

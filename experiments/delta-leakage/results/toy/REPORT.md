@@ -1,6 +1,6 @@
 # The delta matrix in a toy parameter decomposition
 
-Status: interim: noise runs partly finished, sparsity sweep and convergence check pending
+Status: interim: 4-layer comparison on layer 1 finished, whole model running; four sparsity coefficients, the 20,000-step check and two adversarial seeds still training
 
 A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A_c B_c + Δ with the reference VPD code (`goodfire-ai/param-decomp`, tag `vpd-paper`). The page `report.html` beside this file shows the same numbers with charts.
 
@@ -12,10 +12,13 @@ A 500 × 500 weight matrix of exact rank 300 is decomposed as W = Σ A_c B_c + �
 4. Delta at causal importance 1. Holding the delta at mask 1 instead of removing it raises the error under causal-importance masks (×1.46); stochastic masks (×1.25); adversarial masks, shared across the group (×1.62); adversarial masks, per input (×1.23); uniform random masks (×1.06), and lowers it under rounded causal-importance masks (×0.39). The factor in brackets is the mean ratio of the two errors across seeds.
 5. Random baseline. For random rank-1 components taken from the SVD of a norm-matched Gaussian matrix, the same two leakage terms are K = 10: 1.05 for the random components and 0.0448 for Δ_rand; K = 300: 1.57 for the random components and 0.569 for Δ_rand; K = 500: 1.6 for the random components and 0.601 for Δ_rand. The random components miss WX by more than an output of zero would at every K, and Δ_rand = W − Rand(1…K) carries the signal, which is the reverse of the trained decomposition.
 6. Recipe comparison (adversarial recipe, 10,000 steps, seed 0). Alive components: 347 against 300 true terms; matched cosine 0.9443; E_comp = 6.83 × 10^-6; E_Δ = 1.0002. Holding the delta at mask 1 multiplies the error by 1.01 under causal-importance masks, 1.00 under stochastic masks and 1.00 under shared adversarial masks, so under this recipe the delta has almost no effect on the masked errors.
-7. Sparsity sweep of VPD (500 components allotted, seed 0, 10,000 steps). Alive components by sparsity coefficient: 1e-05: 300; 3e-05: 300; 0.0001: 300. Exactly 300 are alive for coefficients from 1e-05 to 0.0001 (3 of 3 tested values).
+7. Sparsity sweep of VPD (500 components allotted, seed 0, 10,000 steps). Alive components by sparsity coefficient: 1e-06: 385; 1e-05: 300; 3e-05: 300; 0.0001: 300; 0.001: 301. Exactly 300 are alive for coefficients from 1e-05 to 0.0001 (3 of 5 tested values).
 8. Closed-form sRSPD without a retained set (COALA on W over the inputs). On the clean toy the rank rule r* = #{σ² > λ} returns exactly 300 for every λ/σ₁² between the rounding floor (about 3.07 × 10^-29) and 0.00752, a range of about 26 decades, in all 3 seeds; the effective-rank rule returns 270, 270, 270. No training is involved: one SVD of W Xᵀ.
 9. Same metrics on the closed-form components at rank 300. Components alone: E_comp = 1.22 × 10^-13; delta alone: E_Δ = 1; the delta holds 1.23 × 10^-13 of ‖W‖²_F. With causal importance 0, stochastic masks give 0.333 with the delta removed and 0.333 with it present.
-10. Noise (seed 0). Matrix noise 1%: VPD keeps 300 alive (matched cosine 0.989, share of the noise held by the delta 0.27); closed-form gap at rank 300: 17.6 decades. Matrix noise 10%: VPD keeps 300 alive (matched cosine 0.982, share of the noise held by the delta 0.36); closed-form gap at rank 300: 15.6 decades. Matrix noise 30%: VPD keeps 300 alive (matched cosine 0.944, share of the noise held by the delta 0.36); closed-form gap at rank 300: 14.7 decades. Matrix and input noise 1%: VPD keeps 301 alive (matched cosine 0.990, share of the noise held by the delta 0.27); closed-form gap at rank 300: 7.0 decades.
+10. Noise (seed 0). Matrix noise 1%: VPD keeps 300 alive (matched cosine 0.989, share of the noise held by the delta 0.27); closed-form gap at rank 300: 17.6 decades. Matrix noise 10%: VPD keeps 300 alive (matched cosine 0.982, share of the noise held by the delta 0.36); closed-form gap at rank 300: 15.6 decades. Matrix noise 30%: VPD keeps 300 alive (matched cosine 0.944, share of the noise held by the delta 0.36); closed-form gap at rank 300: 14.7 decades. Matrix and input noise 1%: VPD keeps 301 alive (matched cosine 0.990, share of the noise held by the delta 0.27); closed-form gap at rank 300: 7.0 decades. Matrix and input noise 10%: VPD keeps 300 alive (matched cosine 0.996, share of the noise held by the delta 0.29); closed-form gap at rank 300: 3.0 decades. Matrix and input noise 30%: VPD keeps 300 alive (matched cosine 0.972, share of the noise held by the delta 0.16); closed-form gap at rank 300: 1.1 decades.
+11. 4-layer model, layer 1, every component on and the delta removed. VPD's components reproduce the outputs of the 6 matrices with E_comp between 5.55 × 10^-8 and 0.00653; the delta alone has E_Δ between 0.994 and 1, so, as in the toy, the output is carried by the components and not by ΔX. The closed form reaches VPD's E_comp at a rank below the rank of VPD's component sum in 5 of 6 matrices. Cross-entropy: unmodified model 2.6595, VPD components 2.6614, closed form at the matching ranks 2.6609.
+12. 4-layer model, equal number of rank-1 terms (components whose causal importance exceeds 0 on some evaluation position: 5,565 in total over the 6 matrices). The closed form has the lower leakage in 6 of 6 matrices; with the matrices replaced, the cross-entropy is 3.0758 for the alive VPD components alone and 2.6631 for the closed form at the same counts (unmodified model 2.6595).
+13. 4-layer model, VPD under its own causal-importance masks. Each position uses 1.0 to 5.5 components per matrix, and the masked components miss the matrix output by E_comp between 0.137 and 0.911; a fixed closed-form subspace of rank 1 to 3 reaches the same local leakage. The model's loss orders the two the other way: cross-entropy 3.3366 under VPD's masks against 6.3712 for the closed form at those ranks. Local leakage and the loss of the whole model therefore rank the two methods differently: VPD is trained on the model's output, the closed form on each matrix's output.
 
 ## Recovered rank: VPD against the closed-form sRSPD
 
@@ -23,9 +26,11 @@ VPD sparsity sweep (500 components, seed 0):
 
 | Sparsity coefficient | Alive components | Matched cosine (mean) | Components active per input (final) | E_comp | ‖Δ‖²_F / ‖W‖²_F | Stochastic masks, Δ removed |
 | --- | --- | --- | --- | --- | --- | --- |
+| 1 × 10^-6 | 385 | 0.6543 | 20.96 | 2.21 × 10^-5 | 0.0191 | 3.99 × 10^-4 |
 | 1 × 10^-5 | 300 | 0.9890 | 5.86 | 7.28 × 10^-4 | 0.0254 | 0.00149 |
 | 3 × 10^-5 | 300 | 0.9871 | 5.70 | 0.00445 | 0.0389 | 0.00538 |
 | 1 × 10^-4 | 300 | 0.9855 | 5.34 | 0.0131 | 0.0582 | 0.0177 |
+| 1 × 10^-3 | 301 | 0.9765 | 3.59 | 7.77 × 10^-4 | 0.0353 | 0.172 |
 
 Closed-form recovered rank on the clean toy:
 
@@ -95,15 +100,79 @@ VPD (500 components, seed 0):
 | matrix noise 10% | 300 | 0.9818 | 6.93 × 10^-4 | 1.04 | 0.0388 | 0.358 | 0.00697 | 0.006 | 1.25 | 1.64 |
 | matrix noise 30% | 300 | 0.9441 | 6.41 × 10^-4 | 1.04 | 0.0989 | 0.362 | 0.0569 | 0.054 | 1.25 | 1.61 |
 | matrix and input noise 1% | 301 | 0.9896 | 6.77 × 10^-4 | 1.04 | 0.0234 | 0.271 | 7.30 × 10^-4 | 6.00 × 10^-5 | 1.23 | 1.60 |
+| matrix and input noise 10% | 300 | 0.9963 | 5.72 × 10^-4 | 1.04 | 0.00356 | 0.287 | 0.00678 | 0.006 | 1.13 | 1.29 |
+| matrix and input noise 30% | 300 | 0.9719 | 5.56 × 10^-4 | 1.01 | 0.00725 | 0.159 | 0.0547 | 0.054 | 0.98 | 1.01 |
+
+## 4-layer language model: VPD components against the closed-form sRSPD
+
+The paper's decomposition (run s-55ea3f9b, step 400,000) of the 4-layer model (run t-9d2b8f02), layer 1: 6 matrices. X are the inputs of each matrix on held-out validation text: 98,304 token positions fit the closed form and 98,304 separate positions evaluate both methods. The closed form is the sRSPD solution with no retained set (COALA): the leading r left singular vectors U_r of W Xᵀ give the components U_rU_rᵀW. Leakage is E_comp = ‖(components − W) X‖² / ‖W X‖² with the delta removed. A VPD component counts as alive at a threshold when its causal importance exceeds the threshold on at least one evaluation position.
+
+Code commit of the job: `8950a210489306b925214453784ac4d07e295c78`; processor only, no autocast.
+
+Equal number of rank-1 terms:
+
+| Matrix | Components allotted | Alive (threshold 0) | VPD, alive components alone | Closed form, same number of terms | Closed-form rank reaching the VPD value |
+| --- | --- | --- | --- | --- | --- |
+| 1 · mlp.c_fc | 3072 | 1723 (rank 768) | 0.035 | 0 | 74 |
+| 1 · mlp.down_proj | 3584 | 1819 (rank 768) | 0.034 | 0 | 235 |
+| 1 · attn.q_proj | 512 | 279 | 0.202 | 0.0173 | 19 |
+| 1 · attn.k_proj | 512 | 307 | 0.0751 | 0.00619 | 23 |
+| 1 · attn.v_proj | 1024 | 719 | 0.145 | 2.36 × 10^-5 | 161 |
+| 1 · attn.o_proj | 1024 | 718 | 0.0987 | 1.26 × 10^-5 | 143 |
+
+Every component on:
+
+| Matrix | Shape (out × in) | VPD E_comp, every component on | E_Δ | ‖Δ‖²_F / ‖W‖²_F | Rank of the VPD component sum | Closed-form rank reaching the same E_comp |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 · mlp.c_fc | 3072 × 768 | 5.55 × 10^-8 | 1 | 3.94 × 10^-8 | 768 of 768 | 768 |
+| 1 · mlp.down_proj | 768 × 3072 | 5.62 × 10^-6 | 1 | 2.23 × 10^-7 | 768 of 768 | 767 |
+| 1 · attn.q_proj | 768 × 768 | 0.00653 | 0.994 | 0.0122 | 512 of 768 | 385 |
+| 1 · attn.k_proj | 768 × 768 | 0.00239 | 0.998 | 0.0154 | 512 of 768 | 404 |
+| 1 · attn.v_proj | 768 × 768 | 1.91 × 10^-5 | 1 | 2.44 × 10^-7 | 768 of 768 | 723 |
+| 1 · attn.o_proj | 768 × 768 | 1.00 × 10^-6 | 1 | 2.09 × 10^-7 | 768 of 768 | 747 |
+
+VPD under its causal-importance masks:
+
+| Matrix | Components per position | VPD E_comp, causal-importance masks | VPD E_comp, rounded masks | Closed form at that many terms (rounded up to 1) | Closed-form rank reaching the masked VPD value |
+| --- | --- | --- | --- | --- | --- |
+| 1 · mlp.c_fc | 4.18 | 0.639 | 0.623 | 0.0918 | 1 |
+| 1 · mlp.down_proj | 3.13 | 0.137 | 0.134 | 0.127 | 2 |
+| 1 · attn.q_proj | 1.00 | 0.591 | 0.601 | 0.375 | 1 |
+| 1 · attn.k_proj | 1.25 | 0.28 | 0.275 | 0.154 | 1 |
+| 1 · attn.v_proj | 3.91 | 0.911 | 0.915 | 0.833 | 2 |
+| 1 · attn.o_proj | 5.47 | 0.717 | 0.712 | 0.617 | 3 |
+
+Alive components by threshold:
+
+| Matrix | Components allotted | Peak causal importance above 0 | Peak causal importance above 0.01 | Peak causal importance above 0.1 | Peak causal importance above 0.5 |
+| --- | --- | --- | --- | --- | --- |
+| 1 · mlp.c_fc | 3072 | 1723 | 244 | 241 | 237 |
+| 1 · mlp.down_proj | 3584 | 1819 | 207 | 205 | 204 |
+| 1 · attn.q_proj | 512 | 279 | 13 | 12 | 11 |
+| 1 · attn.k_proj | 512 | 307 | 49 | 48 | 48 |
+| 1 · attn.v_proj | 1024 | 719 | 228 | 222 | 219 |
+| 1 · attn.o_proj | 1024 | 718 | 98 | 96 | 96 |
+
+Cross-entropy with the matrices of layer 1 replaced (delta removed):
+
+| Layer matrices replaced by | Cross-entropy (nats per token) | Increase over the unmodified model | KL to the unmodified model | Closed-form ranks used |
+| --- | --- | --- | --- | --- |
+| unmodified model | 2.6595 |  |  |  |
+| VPD, every component on | 2.6614 | +0.0020 | 0.00242 |  |
+| closed form at the rank that reaches the leakage of the row above | 2.6609 | +0.0015 | 0.00166 | 768, 767, 385, 404, 723, 747 |
+| VPD, alive components alone (threshold 0) | 3.0758 | +0.4164 | 0.41 |  |
+| closed form at the same number of terms (threshold 0) | 2.6631 | +0.0036 | 0.00386 | 768, 768, 279, 307, 719, 718 |
+| VPD under its causal-importance masks | 3.3366 | +0.6772 | 0.695 |  |
+| closed form at the rank that reaches the leakage of the row above | 6.3712 | +3.7117 | 3.7 | 1, 2, 1, 1, 2, 3 |
 
 
 ## Limits
 
-- The toy measures squared error on one linear map. The cross-entropy measurements on the 4-layer language model (run `s-55ea3f9b`) have not been run; nothing here is evidence about that model.
+- The toy measures squared error on one linear map. On the 4-layer language model (run s-55ea3f9b) only the comparison of the VPD components with the closed form is reported, with the delta removed; the grid of stochastic and adversarial masks with the delta removed or held at causal importance 1 has not been run on that model. That comparison uses one validation shard (separate token positions for fitting and for evaluation), a processor, and no bf16 autocast, and the closed form is fitted per matrix on the inputs of the unmodified model.
 - The adversarial recipe trains with a one-step adversary, because the reference code restricts the paper's persistent adversary to language-model tasks.
 - The toy uses batch 1,024 and not the 4,096 first planned, for training speed on four processor cores.
-- matrix and input noise 10% and 30%
-- sparsity coefficients 1e-6, 3e-6, 3e-4, 1e-3, 3e-3, 1e-2
+- 4-layer model, all layers
+- sparsity coefficients 3e-6, 3e-4, 3e-3, 1e-2
 - 20,000-step convergence check
 - adversarial recipe seeds 1 and 2
 

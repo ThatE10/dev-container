@@ -15,3 +15,15 @@ imports them.
 
 Upstream reports only the KL reconstruction loss under the adversary; it has no
 adversarial cross-entropy. The adapted code adds that reading.
+
+## Closed-form sRSPD
+
+Nothing is copied from it, but `delta_leakage/srspd_closed_form.py` calls the public
+repository `https://github.com/ThatE10/rspd` at commit
+`d0eea07bd7d35748bcfb7f2a56aab8458f70eb6f` (installed without its dependencies;
+`rspd.core` needs only torch): `rspd.core.fit_coala` for the closed form without a
+retained set, `rspd.core.solve._truncation_rank` for the rank rule
+`r* = #{sigma_j^2 > lambda}`, and `rspd.core.erased_component` with an all-zero
+retained set as a consistency check. `delta_leakage/layer_compare.py` computes the
+same decomposition from Gram matrices (eigenvectors of `W G W^T`) and does not import
+`rspd`.

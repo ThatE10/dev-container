@@ -71,7 +71,11 @@ quantity (same random generator state, same masks, same adversarial objective).
 | `delta_leakage/runner.py` | adds groups until the standard errors are within tolerance |
 | `delta_leakage/toy.py` | the 500 × 500 rank-300 toy: training and all measurements |
 | `delta_leakage/real_eval.py` | the same measurements on the paper's 4-layer decomposition |
+| `delta_leakage/srspd_closed_form.py` | closed-form sRSPD without a retained set (COALA) on the toy, same metrics |
+| `delta_leakage/layer_compare.py` | VPD components against the closed form, per matrix, on the 4-layer model |
+| `scripts/layer_compare_job.sh` | the pod job that fetches the paper run and runs `layer_compare.py` |
 | `delta_leakage/report.py` | Markdown tables from `results.json` |
+| `delta_leakage/html_report.py`, `report_extra.py`, `report_real.py` | the report page and its Markdown twin |
 | `configs/pile_llama_simple_mlp-4L.yaml` | upstream's configuration of the paper run (test fixture) |
 | `results/` | result files and tables of completed runs |
 | `tests/` | unit tests (CPU, seconds) |
@@ -102,7 +106,20 @@ WANDB_MODE=disabled python -m delta_leakage.toy --out runs/toy_s0 --seed 0 --rec
 python -m delta_leakage.real_eval --decomp-dir <dir with final_config.yaml, model_400000.pth> --target-dir <dir with model_config.yaml, model_step_99999.*> --out runs/real
 ```
 
-`real_eval.py` reads local files only. It has been tested on a miniature model of the target
-architecture with the paper run's configuration schema; it has **not yet been run on the real
-checkpoint**, and its held-out data stream has not been exercised (the dataset's files do not
-transfer through the proxy of the container this was written in).
+`real_eval.py` reads local files only. Its loader (`load_decomposition`) has been run on the
+real checkpoint through `layer_compare.py`; the grid itself (stochastic and adversarial masks
+with the delta removed or present) has **not yet been run on the real checkpoint**.
+
+The comparison with the closed form on the 4-layer model runs on a processor pod; both runs'
+files are public and are fetched without credentials inside the pod:
+
+```bash
+python claude_code_runpod.py --repo ThatE10/dev-container --ref <commit> --hours 2 --cpu 16 --memory 32768 --disk-gb 40 --image python:3.13 --secret github_token --name delta-leakage-all --run 'LAYERS=all bash experiments/delta-leakage/scripts/layer_compare_job.sh' --dry-run
+```
+
+## Results
+
+`results/toy/REPORT.md` (and `report.html`, the same numbers with charts) is generated from the
+result files by `python -m delta_leakage.html_report`; every number in it is computed, none is
+typed. `results/real/` holds the `layer_compare.json` files of the 4-layer model with their job
+logs.
